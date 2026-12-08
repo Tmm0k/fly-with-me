@@ -1,39 +1,31 @@
 <h1 align="center">Fly With Me</h1>
 
 <p align="center">
-  <a href="LICENSE"
-    ><img
-      alt="License"
-      src="https://img.shields.io/badge/license-MIT-green?style=flat-square"
-  /></a>
-</p>
-
-<p align="center">
   <img
-      alt="Fly With Me landscape preview"
-      src="assets/hero.png"
-      width="960"
+    alt="A yellow paraglider above wooded coastal hills at sunrise"
+    src="assets/hero.png"
+    width="960"
   />
 </p>
 
-<h3 align="center">Glide across an infinite gorgeous world.</h3>
+Fly With Me is a quiet, browser-based paragliding experience. Drift from sunlit valleys to cloud tops and starry skies in an endless procedural world. Let the paraglider fly itself, or take over whenever you like.
 
-<p align="center"><a href="https://github.com/Tmm0k/fly-with-me">Explore the project.</a></p>
+[Run it locally](CONTRIBUTING.md#running-the-source), then press **Begin**. [View the project on GitHub.](https://github.com/Tmm0k/fly-with-me)
 
-## Using it
+## Controls
 
-- The page opens on a white veil, then stands still behind one **Begin** button; nothing moves and no sound plays until you press it. Sound is synthesized in the browser, with an on/off switch and a volume slider that starts at half. The controls dim after a few idle seconds and brighten as soon as you point at, touch, or focus them.
-- Do nothing and the paraglider flies itself. Drag with the left button to orbit it, and the view stays where you leave it; drag with the right button to steer, up and down as well, and the paraglider flies where you look. The wheel zooms, touch steers, and the arrow keys nudge a turn or a climb that fades after a few seconds.
-- **Pause**, or space with the canvas focused, stops the flight and the sound together. A reduced-motion preference starts the page paused.
-- The page remembers your sound settings, your framing, and the paraglider's exact place, course and time of day, and resumes there after Begin. `?seed=<number>` in the address opens that world fresh. The resolved seed is always written into the address so a copied URL opens the same world, and the share link carries it.
-- WebGPU is used when available, over HTTPS or localhost; `?webgl=1` forces WebGL2, and the desktop corner names the backend.
+| Input | Action |
+| --- | --- |
+| Left-drag | Orbit the paraglider and keep the view where you leave it. |
+| Right-drag or touch-drag | Steer left or right, climb or descend. |
+| Mouse wheel | Zoom in or out. |
+| Arrow keys | Briefly nudge heading or altitude. |
+| **Pause** or Space with the flight view focused | Pause or resume flight and sound. Reduced-motion settings start the flight paused. |
+| **Sound** and volume slider | Mute or adjust the browser-generated audio. |
+| **Appearance** | Customize the canopy and pilot colors. Changes are visible immediately. |
 
-## Read on
+The page remembers your flight, camera, appearance, and sound settings. **Share this world** links to the current seed so others can open the same world. Set `?seed=<number>` to choose a world. If the seed matches your saved flight, **Begin** resumes it.
 
-- [`VISION.md`](VISION.md): what the page is for, the experience it is meant to create, and what it welcomes and refuses.
-- [`CONTRIBUTING.md`](CONTRIBUTING.md): how to run, check and publish it, and how to add a biome, a tree, a ruin or anything else to the world.
-- [`AGENTS.md`](AGENTS.md): the engine's rules, for agents and anyone changing `src/`.
+WebGPU is used when available over HTTPS or localhost. Add `?webgl=1` to force WebGL2.
 
-## License
-
-[MIT](LICENSE). Three.js is loaded from a CDN and carries its own license.
+[Project vision](VISION.md) · [Contributing](CONTRIBUTING.md) · [Engine guidelines](AGENTS.md) · [MIT license](LICENSE)
