@@ -1,7 +1,7 @@
 <h1 align="center">Fly With Me</h1>
 
 <p align="center">
-  <a href="https://tmm0k.github.io/fly-with-me/"
+  <a href="https://github.com/Tmm0k/fly-with-me"
     ><img
       alt="Live"
       src="https://img.shields.io/badge/live-fly-blue?style=flat-square"
@@ -24,7 +24,7 @@
 </p>
 
 <p align="center">
-  <a href="https://tmm0k.github.io/fly-with-me/"
+  <a href="https://github.com/Tmm0k/fly-with-me"
     ><img
       alt="Fly With Me landscape preview"
       src="assets/hero.png"
@@ -34,7 +34,7 @@
 
 <h3 align="center">Glide across an infinite gorgeous world.</h3>
 
-<p align="center"><a href="https://tmm0k.github.io/fly-with-me/">Open it and press Begin.</a></p>
+<p align="center"><a href="https://github.com/Tmm0k/fly-with-me">Explore the project.</a></p>
 
 ## Using it
 
