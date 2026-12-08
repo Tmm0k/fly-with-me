@@ -36,7 +36,7 @@ Biomes are soft cells in the three-axis climate, three slow fields each a dozen 
 - **Data for the tree kit**: a trunk, limbs, and a crown shape, `dome` (cards around each limb tip), `cone` (cards along the trunk), `fan` (a ring of fronds at the top) or `bare`, with a leaf palette from `LEAVES`. Copy `library/species/pine.js` or `oak.js`.
 - **Your own generator**: give `bake(kit)` and grow the tree any way you like (an L-system, space colonization, a hand-placed silhouette). The kit gives you `kit.branch(from, to, radiusStart, radiusEnd)` to lay wood along a curve, `kit.card(center, normal, rotationOrMatrix, size)` to hang a painted card, `kit.random()` and `kit.matrix(...)`. A tree that only does those two things gets the crown morph between near and far, the ring shrink, shadows and the climate tint for free.
 
-Every species is one baked tree, instanced whole and tinted per instance by its climate (`tint.cold`, `tint.warm`, `tint.dry`). Keep tops inside what a bird climbing at 11 m/s can clear: roughly 50 m at the largest scale.
+Every species is one baked tree, instanced whole and tinted per instance by its climate (`tint.cold`, `tint.warm`, `tint.dry`). Keep tops within what the paraglider can clear at an 11 m/s climb, roughly 50 m at the largest scale.
 
 ## A ruin type
 
@@ -51,7 +51,7 @@ Sites are rare on purpose. Do not make one type loud to be seen more often; make
 - `bake(kit)` builds the geometry once. The kit has `kit.THREE` for geometry classes, `kit.merge(parts)` to fold `{ geometry, matrix, color }` parts into one vertex-colored geometry, `kit.color(swatchOrHex)`, `kit.matrix(x, y, z, sx, sy, sz, rx, ry, rz)` and `kit.random(name)`.
 - `place(cell, kit)` is called for every 96 m cell in the streamed ring and returns where instances stand: `{ x, z, yaw, scale, sink, tint }`. The cell tells you its climate: `cell.weights`, `cell.biome(id)`, `cell.mix(id)` (this prop's density here, from each biome's `props`), `cell.blend(pick)` for a climate-blended color, and the ground: `cell.height(x, z)`, `cell.slope(x, z)`, `cell.land(x, z)`. Use `cell.roll()` for randomness.
 
-Give `budget: { instances, triangles }` and, if the bird and the camera should keep clear of it, `obstacle: { radius, height }`. Add the prop's density to the biomes that should have it, under `props`. Copy `library/props/boulders.js`.
+Give `budget: { instances, triangles }` and, if the paraglider and the camera should keep clear of it, `obstacle: { radius, height }`. Add the prop's density to the biomes that should have it, under `props`. Copy `library/props/boulders.js`.
 
 ## A bird
 

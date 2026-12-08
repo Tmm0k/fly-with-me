@@ -1,7 +1,7 @@
 # Vision
 
 `fly-with-me` exists so that a person can leave a web page open beside their work, stay focused on that work, and feel calmer, and now and then a small jolt of awe, each time they glance at it.
-It serves anyone with a browser and a link, and it turns a seed into an endless, plausible world crossed by a bird.
+It serves anyone with a browser and a link, and it turns a seed into an endless, plausible world crossed by a paraglider.
 It owns exactly one thing: the flight, and the experience of watching it.
 
 ## The experience
@@ -9,14 +9,14 @@ It owns exactly one thing: the flight, and the experience of watching it.
 A person leaves the page open beside their work and stays focused on the work; when they glance over, within a few seconds they are calmer than before, and now and then they feel a small jolt of awe.
 It is never meant to be their focus, and it never asks to become it: no goal, no score, no failure, no notification, and no reason to keep looking except that it is beautiful and it keeps going.
 Most of the time it is do nothing and watch; the actions the page invites are actively kept to the fewest possible.
-They ride a bird, because a bird is the one point of view that crosses forests, deserts, coasts and mountains, rises above the clouds and drops back under them, without the scene ever explaining itself.
+They glide across forests, deserts, coasts and mountains, rising above the clouds and dropping back under them as the landscape unfolds below.
 The flight is slow, continuous and quiet; most of the time nothing happens, on purpose, and a rare moment lands because it is rare.
 The flight is alone, and meant to feel so. Wildlife may belong to the world one day, but it should not form a personal escort that follows the player.
 The world is never the same twice and always makes sense: coasts look like coasts, forests thin toward the snow line, and the ruins of an older world are found, never announced.
 Whatever brings the reality and diversity of real nature into the world is welcome, weather included.
 A day passes in minutes, not hours, with dawn and dusk given their time and a dark night full of stars, so one sitting sees all of it; the world's diversity is there to be experienced, not waited for.
-The bird turns of its own accord to meet the low sun, the moon and the core of the Milky Way.
-A hand on the bird takes its course or its height and gives it back; the flight carries on from where it was left, and the page remembers.
+The paraglider turns of its own accord to meet the low sun, the moon and the core of the Milky Way.
+The viewer can take control of its course or altitude and let go. The flight carries on from there, and the page remembers.
 
 ## A link is enough
 
@@ -42,7 +42,7 @@ Looks are explored side by side, one is approved on a review board, and the rest
 No look switch or alternative rendering mode ships; the approved reference is what a change is compared against, and the laptop's picture is that reference.
 Visual quality is ensured by human review in a real browser: a change to the approved rendering, water or sky shows its before and after at the same seed and vantage, read from the finished picture, and is judged by eye before it is judged by numbers.
 Rarity stays rare; a ruin, a low pass or a night turn is never made louder or more frequent so that it is seen more.
-The viewer's hand outranks the flight's plan, and the camera sits rigid on the bird and never recenters itself.
+The viewer's hand outranks the flight's plan, and the camera stays fixed to the paraglider's orbit pivot without recentering.
 
 ## The engine serves the experience, and the library makes it easy to extend
 
@@ -55,11 +55,11 @@ What stays closed is the world's coherence, not the engine: one climate rule, on
 
 It is not a game, a Three.js showcase, a media player, a framework or a component library.
 It is not the viewer's focus: every control added makes it likelier that the calm breaks, and a key that summons a ruin or a coast is a goal, and there are none.
-A choice that does exist, a bird or a quiet switch, lives out of sight behind the corner, so the picture and the controls line stay as they are and a viewer who never looks never knows.
+Optional controls such as sound and appearance live in the corner and dim when idle so the viewer can stay with the flight.
 It does not count, track or report its viewers; knowing how many people fly does not contribute to the experience.
 A phone deserves the same experience as a laptop, not more controls.
 It is not a home for a second look or a second engine; an exploration is kept in history, not on the page.
-More than one bird may fly here one day, but a choice is never forced on the viewer before the flight begins.
+Wild birds may fly here one day. The viewer can begin without making any choices about the flight.
 Other people in the same sky are wanted one day, as distant company; a multiplayer element is judged like everything else by the experience it gives.
 
 A change aligns when it makes the viewer calmer or gives them a moment of awe, helps them stay focused on their work rather than on the page, brings more of real nature's reality and diversity into the world, keeps it plausible, endless and coherent, and shows in a real browser what it did to the approved look and to the machine, whichever door it comes through.
