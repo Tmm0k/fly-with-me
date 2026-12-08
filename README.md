@@ -1,11 +1,6 @@
 <h1 align="center">Fly With Me</h1>
 
 <p align="center">
-  <a href="https://github.com/Tmm0k/fly-with-me"
-    ><img
-      alt="Live"
-      src="https://img.shields.io/badge/live-fly-blue?style=flat-square"
-  /></a>
   <a href="LICENSE"
     ><img
       alt="License"
@@ -24,12 +19,11 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/Tmm0k/fly-with-me"
-    ><img
+  <img
       alt="Fly With Me landscape preview"
       src="assets/hero.png"
       width="960"
-  /></a>
+  />
 </p>
 
 <h3 align="center">Glide across an infinite gorgeous world.</h3>
