@@ -6,11 +6,12 @@
     <title>Fly With Me</title>
     <link
       rel="icon"
-      href="data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 64 64%27%3E%3Crect width=%2764%27 height=%2764%27 rx=%2714%27 fill=%27%232b3050%27/%3E%3Cpath d=%27M8 38 L28 26 L32 32 L36 26 L56 38 L34 34 L32 40 L30 34 Z%27 fill=%27%23f3c2a0%27/%3E%3C/svg%3E"
+      type="image/svg+xml"
+      href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='32' height='32' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%2317191d'/%3E%3Cpath d='M4 14Q16 0 28 14Q16 10 4 14Z' fill='%23f2c928'/%3E%3Cpath d='M6 14l8 9m12-9l-7 9m-4 0 1 4h4' fill='none' stroke='%23f2eee3' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3Ccircle cx='17' cy='21' r='2' fill='%23f2eee3'/%3E%3C/svg%3E"
     />
     <meta
       name="description"
-      content="A bird crossing an endless procedural world, above and below the clouds. Soft illustrated light, calm, generated fresh every time."
+      content="A paraglider crossing an endless procedural world, above and below the clouds. Soft illustrated light, calm, generated fresh every time."
     />
     <style>
       html,
@@ -172,45 +173,6 @@
         opacity: 0.35;
         cursor: default;
       }
-      /* The title card, drawn by the engine on the opening's beat. */
-      #title {
-        position: fixed;
-        inset: 0;
-        display: flex;
-        flex-direction: column;
-        align-items: center;
-        justify-content: center;
-        gap: 1.1rem;
-        padding: 0 24px 15vh;
-        pointer-events: none;
-        z-index: 4;
-      }
-      #title p {
-        margin: 0;
-        opacity: 0;
-        text-align: center;
-        will-change: opacity, transform, filter;
-      }
-      #titlePresents {
-        font-size: 0.78rem;
-        letter-spacing: 0.46em;
-        text-indent: 0.46em;
-        text-transform: uppercase;
-        color: #f3ece0;
-        text-shadow: 0 1px 12px rgba(8, 18, 26, 0.7);
-      }
-      #titleName {
-        font-family: Georgia, 'Times New Roman', serif;
-        font-weight: 300;
-        font-size: clamp(2.8rem, 7.6vw, 5.6rem);
-        letter-spacing: 0.12em;
-        text-indent: 0.12em;
-        line-height: 1.1;
-        color: #f8f2e6;
-        text-shadow:
-          0 2px 28px rgba(8, 18, 26, 0.55),
-          0 0 2px rgba(8, 18, 26, 0.35);
-      }
       #hud {
         position: fixed;
         left: max(1rem, env(safe-area-inset-left));
@@ -330,153 +292,171 @@
       #hud[inert] {
         visibility: hidden;
       }
-      /* The perch: the bird chooser, two strips above the controls line - the
-         kinds' shapes over the chosen kind's colors. */
-      #perch {
+      #appearance {
         position: fixed;
-        left: max(1rem, env(safe-area-inset-left));
-        bottom: calc(max(0.7rem, env(safe-area-inset-bottom)) + 3.55rem);
-        max-width: min(760px, calc(100% - max(1rem, env(safe-area-inset-left)) - max(1rem, env(safe-area-inset-right))));
+        inset: 0;
+        z-index: 6;
+        display: grid;
+        place-items: center;
         box-sizing: border-box;
-        padding: 0.5rem 0.6rem 0.45rem;
-        border-radius: 22px;
-        border: 1px solid rgba(241, 236, 227, 0.42);
-        background: rgba(14, 26, 34, 0.34);
-        backdrop-filter: blur(14px) saturate(1.15);
-        -webkit-backdrop-filter: blur(14px) saturate(1.15);
-        box-shadow:
-          inset 0 1px 0 rgba(248, 242, 230, 0.14),
-          0 10px 28px rgba(8, 18, 26, 0.18);
+        padding: max(1rem, env(safe-area-inset-top)) max(1rem, env(safe-area-inset-right))
+          max(1rem, env(safe-area-inset-bottom)) max(1rem, env(safe-area-inset-left));
         color: #f6f2ea;
-        z-index: 3;
+        background: rgba(5, 12, 18, 0.58);
+        backdrop-filter: blur(8px) saturate(0.92);
+        -webkit-backdrop-filter: blur(8px) saturate(0.92);
         opacity: 0;
-        transform: translateY(8px);
         visibility: hidden;
-        transition:
-          opacity 0.4s ease,
-          transform 0.4s ease,
-          visibility 0s linear 0.4s;
+        transition: opacity 0.25s ease, visibility 0s linear 0.25s;
       }
-      #perch.open {
+      #appearance.open {
         opacity: 1;
-        transform: none;
         visibility: visible;
-        transition:
-          opacity 0.4s ease,
-          transform 0.4s ease;
-      }
-      .perchRow + .perchRow {
-        margin-top: 0.4rem;
-        padding-top: 0.35rem;
-        border-top: 1px solid rgba(241, 236, 227, 0.18);
-      }
-      .perchLabel {
-        display: block;
-        margin: 0 0 0.1rem 0.35rem;
-        font-size: 0.56rem;
-        letter-spacing: 0.24em;
-        text-transform: lowercase;
-        color: rgba(246, 242, 234, 0.6);
-        pointer-events: none;
-        white-space: nowrap;
-      }
-      /* An overflowing strip fades at the end it can still be scrolled toward,
-         so what is out of sight reads as more birds rather than an edge. */
-      .perchStrip {
-        --fadeStart: #000;
-        --fadeEnd: #000;
-        display: flex;
-        gap: 0.3rem;
-        align-items: flex-end;
-        overflow-x: auto;
-        overscroll-behavior-x: contain;
-        scroll-snap-type: x proximity;
-        scrollbar-width: none;
-        padding: 0.1rem 0.2rem 0.15rem;
-        mask-image: linear-gradient(to right, var(--fadeStart), #000 26px, #000 calc(100% - 26px), var(--fadeEnd));
-        -webkit-mask-image: linear-gradient(to right, var(--fadeStart), #000 26px, #000 calc(100% - 26px), var(--fadeEnd));
-      }
-      .perchStrip[data-overflow~='start'] {
-        --fadeStart: transparent;
-      }
-      .perchStrip[data-overflow~='end'] {
-        --fadeEnd: transparent;
-      }
-      .perchStrip::-webkit-scrollbar {
-        display: none;
-      }
-      /* The rail: a strip's own slim bar, shown only while it overflows. A
-         platform scrollbar would not do - macOS hides its overlay until a
-         scroll is already under way, which is the thing that needs telling. */
-      .perchRail {
-        height: 3px;
-        margin: 0.1rem 0.35rem 0;
-        border-radius: 2px;
-        background: rgba(241, 236, 227, 0.16);
-        opacity: 0;
         transition: opacity 0.25s ease;
       }
-      .perchRail.on {
-        opacity: 1;
+      .appearanceModal {
+        width: min(880px, 100%);
+        max-height: min(720px, 100%);
+        overflow: auto;
+        box-sizing: border-box;
+        padding: clamp(1rem, 2.5vw, 1.6rem);
+        border: 1px solid rgba(241, 236, 227, 0.46);
+        border-radius: 26px;
+        background: rgba(14, 26, 34, 0.9);
+        box-shadow: inset 0 1px 0 rgba(248, 242, 230, 0.15), 0 24px 80px rgba(3, 9, 14, 0.5);
+        transform: translateY(12px) scale(0.985);
+        transition: transform 0.25s ease;
       }
-      .perchRail div {
-        height: 100%;
-        border-radius: 2px;
-        background: rgba(248, 242, 230, 0.62);
+      #appearance.open .appearanceModal { transform: none; }
+      .appearanceHeader {
+        display: flex;
+        align-items: flex-start;
+        justify-content: space-between;
+        gap: 1rem;
+        margin-bottom: 1rem;
       }
-      #perch .tile {
-        flex: none;
-        display: block;
-        padding: 0.25rem 0.1rem 0.1rem;
-        border: 1px solid transparent;
-        border-radius: 10px;
-        background: none;
+      .appearanceEyebrow,
+      .appearanceTitle,
+      .appearanceSection h3 {
+        margin: 0;
+        font-weight: 400;
+        text-transform: lowercase;
+      }
+      .appearanceEyebrow {
+        margin-bottom: 0.25rem;
+        font-size: 0.57rem;
+        letter-spacing: 0.25em;
+        color: rgba(246, 242, 234, 0.58);
+      }
+      .appearanceTitle {
+        font-family: Georgia, 'Times New Roman', serif;
+        font-size: clamp(1.35rem, 3vw, 2rem);
+        letter-spacing: 0.03em;
+      }
+      #appearanceClose {
+        min-width: 44px;
+        min-height: 44px;
+        padding: 0 0.65rem;
+        border: 1px solid rgba(241, 236, 227, 0.34);
+        border-radius: 999px;
         color: inherit;
         font: inherit;
-        cursor: pointer;
-        scroll-snap-align: center;
-        transition:
-          background 0.25s,
-          border-color 0.25s;
-      }
-      #perch .tile:hover {
-        background: rgba(241, 236, 227, 0.1);
-      }
-      #perch .tile[aria-pressed='true'] {
-        border-color: rgba(248, 242, 230, 0.85);
-        background: rgba(241, 236, 227, 0.14);
-      }
-      #perch .tile svg {
-        display: block;
-        width: 100%;
-        filter: drop-shadow(0 1px 2px rgba(8, 18, 26, 0.5));
-      }
-      #perchKinds .tile {
-        width: 104px;
-        padding-bottom: 0.2rem;
-      }
-      #perchKinds .tile svg {
-        height: 54px;
-      }
-      #perchKinds .tile .name {
-        display: block;
-        margin-top: 0.12rem;
-        font-size: 0.66rem;
         letter-spacing: 0.08em;
+        background: rgba(241, 236, 227, 0.06);
+        cursor: pointer;
+      }
+      #appearanceClose:hover { background: rgba(241, 236, 227, 0.13); }
+      .appearanceLayout {
+        display: grid;
+        grid-template-columns: minmax(250px, 0.8fr) minmax(360px, 1.2fr);
+        gap: clamp(1rem, 3vw, 2rem);
+      }
+      .appearancePreview {
+        min-height: 360px;
+        display: grid;
+        place-items: center;
+        align-content: center;
+        padding: 1rem;
+        border: 1px solid rgba(241, 236, 227, 0.16);
+        border-radius: 20px;
+        background: radial-gradient(circle at 50% 35%, rgba(116, 158, 173, 0.24), rgba(5, 13, 19, 0.38) 68%);
+      }
+      .appearancePreview svg {
+        width: min(100%, 310px);
+        height: auto;
+        overflow: visible;
+        filter: drop-shadow(0 12px 16px rgba(2, 8, 12, 0.35));
+      }
+      .appearancePreview p {
+        max-width: 26ch;
+        margin: 0.75rem 0 0;
         text-align: center;
-        color: rgba(246, 242, 234, 0.82);
+        font-size: 0.66rem;
+        line-height: 1.55;
+        letter-spacing: 0.09em;
+        color: rgba(246, 242, 234, 0.58);
       }
-      #perchKinds .tile[aria-pressed='true'] .name {
-        color: #f6f2ea;
+      .appearanceControls { display: grid; align-content: start; gap: 0.9rem; }
+      .appearanceSection {
+        padding-top: 0.75rem;
+        border-top: 1px solid rgba(241, 236, 227, 0.16);
       }
-      #perchPlumages .tile {
-        width: 66px;
+      .appearanceSection:first-child { padding-top: 0; border-top: 0; }
+      .appearanceSection h3 {
+        margin-bottom: 0.55rem;
+        font-size: 0.62rem;
+        letter-spacing: 0.22em;
+        color: rgba(246, 242, 234, 0.66);
       }
-      #perchPlumages .tile svg {
-        height: 38px;
+      .appearanceGrid {
+        display: grid;
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+        gap: 0.65rem 0.45rem;
       }
-      #perchPlumages .tile.own {
-        margin-right: 0.35rem;
+      .appearanceField {
+        display: grid;
+        justify-items: center;
+        gap: 0.22rem;
+        min-width: 0;
+        font-size: 0.58rem;
+        color: rgba(246, 242, 234, 0.8);
+      }
+      .appearanceField input {
+        width: 2.45rem;
+        height: 1.65rem;
+        padding: 2px;
+        border: 1px solid rgba(248, 242, 230, 0.5);
+        border-radius: 8px;
+        background: rgba(8, 18, 26, 0.35);
+        cursor: pointer;
+      }
+      .appearanceField input::-webkit-color-swatch-wrapper {
+        padding: 0;
+      }
+      .appearanceField input::-webkit-color-swatch {
+        border: 0;
+        border-radius: 5px;
+      }
+      .skinPresets {
+        grid-column: 2 / -1;
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 0.38rem;
+      }
+      .skinPreset {
+        width: 1.75rem;
+        height: 1.75rem;
+        padding: 3px;
+        border: 1px solid rgba(248, 242, 230, 0.4);
+        border-radius: 50%;
+        background: var(--swatch);
+        box-shadow: inset 0 0 0 3px rgba(8, 18, 26, 0.42);
+        cursor: pointer;
+      }
+      .skinPreset[aria-pressed='true'] {
+        border-color: #fffaf1;
+        box-shadow: inset 0 0 0 3px rgba(8, 18, 26, 0.42), 0 0 0 2px rgba(255, 250, 241, 0.32);
       }
       :focus-visible {
         outline: 2px solid #f1e5b8;
@@ -492,6 +472,17 @@
         #backendLabel {
           display: none;
         }
+        #appearance { place-items: end center; padding: 0.5rem; }
+        .appearanceModal {
+          max-height: calc(100% - 0.5rem);
+          border-radius: 22px 22px 12px 12px;
+        }
+        .appearanceLayout { grid-template-columns: 1fr; }
+        .appearancePreview {
+          min-height: 190px;
+          grid-template-columns: minmax(150px, 0.8fr) minmax(120px, 1fr);
+        }
+        .appearancePreview svg { max-height: 190px; }
       }
       @media (max-height: 500px) {
         #begin {
@@ -505,9 +496,6 @@
         #begin button {
           padding: 0.6rem 1.8rem;
           min-height: 44px;
-        }
-        #title {
-          padding-bottom: 8vh;
         }
       }
       @media (prefers-reduced-motion: reduce) {
@@ -536,16 +524,12 @@
       inert
       tabindex="0"
       role="img"
-      aria-label="An autonomous bird flight. Left-drag looks around, right-drag steers, arrow keys nudge; space pauses or resumes."
+      aria-label="An autonomous paraglider flight. Left-drag looks around, right-drag steers, arrow keys nudge; space pauses or resumes."
     ></canvas>
-    <div id="title" aria-hidden="true">
-      <p id="titlePresents">Kun Chen Presents</p>
-      <p id="titleName">Fly With Me</p>
-    </div>
     <div id="begin">
       <button id="beginBtn" disabled>begin</button>
       <p class="hint">
-        <span>A bird crossing an endless world. It flies itself; there is nothing to do.</span>
+        <span>A paraglider crossing an endless world. It flies itself; there is nothing to do.</span>
         <span class="mouse">Left-drag looks around &middot; right-drag steers &middot; the wheel zooms &middot; space pauses</span>
         <span class="touch">Drag to steer</span>
       </p>
@@ -555,17 +539,83 @@
       <a id="retryLink" hidden>try WebGL2</a>
       <noscript>JavaScript is needed to create this world.</noscript>
     </div>
-    <div id="perch" inert role="group" aria-label="Choose a bird">
-      <div class="perchRow">
-        <span class="perchLabel" id="perchKindsLabel">shape</span>
-        <div class="perchStrip" id="perchKinds" role="group" aria-labelledby="perchKindsLabel"></div>
-        <div class="perchRail" aria-hidden="true"><div></div></div>
-      </div>
-      <div class="perchRow">
-        <span class="perchLabel" id="perchPlumagesLabel">colors</span>
-        <div class="perchStrip" id="perchPlumages" role="group" aria-labelledby="perchPlumagesLabel"></div>
-        <div class="perchRail" aria-hidden="true"><div></div></div>
-      </div>
+    <div id="appearance" inert aria-hidden="true">
+      <section class="appearanceModal" role="dialog" aria-modal="true" aria-labelledby="appearanceTitle">
+        <header class="appearanceHeader">
+          <div>
+            <p class="appearanceEyebrow">paraglider appearance</p>
+            <h2 class="appearanceTitle" id="appearanceTitle">make the flight yours</h2>
+          </div>
+          <button id="appearanceClose" type="button" aria-label="Close appearance customization">close</button>
+        </header>
+        <div class="appearanceLayout">
+          <div class="appearancePreview" aria-label="Preview of the selected pilot and canopy colors">
+            <svg viewBox="0 0 300 360" role="img" aria-label="Stylized paraglider pilot preview">
+              <path d="M22 72 Q150 -8 278 72 Q245 52 150 60 Q55 52 22 72Z" data-preview-color="canopyPrimary" />
+              <path d="M22 72 Q48 48 78 42 L92 58 Q53 58 22 72Z M278 72 Q252 48 222 42 L208 58 Q247 58 278 72Z" data-preview-color="canopySecondary" />
+              <path d="M97 57 L123 29 L150 57 L177 29 L203 57 L184 55 L177 44 L161 59 L139 59 L123 44 L116 55Z" data-preview-color="canopyPattern" />
+              <path d="M55 69 L120 176 M245 69 L180 176 M88 60 L132 176 M212 60 L168 176" fill="none" stroke="rgba(241,236,227,.55)" stroke-width="1.5" />
+              <rect x="138" y="130" width="24" height="28" rx="10" data-preview-color="skin" />
+              <ellipse cx="150" cy="116" rx="29" ry="35" data-preview-color="skin" />
+              <path d="M120 112 Q123 73 150 74 Q179 74 181 113 L174 101 Q148 88 126 102Z" data-preview-color="helmet" />
+              <path d="M122 99 Q150 79 178 99 L180 105 Q150 95 120 108Z" data-preview-color="helmet" />
+              <path d="M124 111 H146 V122 H126Z M154 111 H176 L174 122 H154Z M145 114 H155 V118 H145Z" data-preview-color="sunglasses" />
+              <path d="M112 162 Q150 143 188 162 L198 238 Q150 253 102 238Z" data-preview-color="jacket" />
+              <path d="M114 167 L88 223 Q83 235 96 241 L123 191Z M186 167 L212 223 Q217 235 204 241 L177 191Z" data-preview-color="jacket" />
+              <circle cx="91" cy="240" r="11" data-preview-color="gloves" /><circle cx="209" cy="240" r="11" data-preview-color="gloves" />
+              <path d="M111 166 L127 231 H173 L189 166 L179 158 L164 219 H136 L121 158Z" fill="none" stroke-width="10" data-preview-stroke="harness" />
+              <rect x="145" y="177" width="10" height="42" rx="5" data-preview-color="glowStick" />
+              <path d="M111 232 L146 232 L137 305 L107 305Z M154 232 L189 232 L193 305 L163 305Z" data-preview-color="pants" />
+              <path d="M103 298 H138 L143 322 H98 Q91 316 103 298Z M162 298 H197 Q209 316 202 322 H157Z" data-preview-color="shoes" />
+              <path d="M98 321 H143 M157 321 H202" stroke="rgba(9,15,19,.72)" stroke-width="5" stroke-linecap="round" />
+            </svg>
+            <p>Colors update on the flying pilot immediately. The world keeps moving behind this panel.</p>
+          </div>
+          <div class="appearanceControls">
+            <section class="appearanceSection" aria-labelledby="appearanceBody">
+              <h3 id="appearanceBody">body</h3>
+              <div class="appearanceGrid">
+                <label class="appearanceField"><input type="color" data-paraglider-color="skin" aria-label="Body color" /><span>body</span></label>
+                <div class="skinPresets" role="group" aria-label="Body color presets">
+                  <button class="skinPreset" type="button" data-skin-preset="f1c7a5" style="--swatch:#f1c7a5" aria-label="Body color preset light warm"></button>
+                  <button class="skinPreset" type="button" data-skin-preset="b98268" style="--swatch:#b98268" aria-label="Body color preset warm"></button>
+                  <button class="skinPreset" type="button" data-skin-preset="704332" style="--swatch:#704332" aria-label="Body color preset deep warm"></button>
+                  <button class="skinPreset" type="button" data-skin-preset="f2cf3a" style="--swatch:#f2cf3a" aria-label="Body color preset yellow"></button>
+                  <button class="skinPreset" type="button" data-skin-preset="4a91d1" style="--swatch:#4a91d1" aria-label="Body color preset blue"></button>
+                  <button class="skinPreset" type="button" data-skin-preset="55b96a" style="--swatch:#55b96a" aria-label="Body color preset green"></button>
+                  <button class="skinPreset" type="button" data-skin-preset="9a63c7" style="--swatch:#9a63c7" aria-label="Body color preset purple"></button>
+                </div>
+              </div>
+            </section>
+            <section class="appearanceSection" aria-labelledby="appearanceClothing">
+              <h3 id="appearanceClothing">clothing</h3>
+              <div class="appearanceGrid">
+                <label class="appearanceField"><input type="color" data-paraglider-color="jacket" aria-label="Top color" /><span>top</span></label>
+                <label class="appearanceField"><input type="color" data-paraglider-color="pants" aria-label="Pants color" /><span>pants</span></label>
+                <label class="appearanceField"><input type="color" data-paraglider-color="shoes" aria-label="Shoes color" /><span>shoes</span></label>
+              </div>
+            </section>
+            <section class="appearanceSection" aria-labelledby="appearanceAccessories">
+              <h3 id="appearanceAccessories">accessories</h3>
+              <div class="appearanceGrid">
+                <label class="appearanceField"><input type="color" data-paraglider-color="helmet" aria-label="Headwear color" /><span>headwear</span></label>
+                <label class="appearanceField"><input type="color" data-paraglider-color="harness" aria-label="Harness color" /><span>harness</span></label>
+                <label class="appearanceField"><input type="color" data-paraglider-color="glowStick" aria-label="Glow stick color" /><span>glow stick</span></label>
+                <label class="appearanceField"><input type="color" data-paraglider-color="sunglasses" aria-label="Sunglasses color" /><span>glasses</span></label>
+                <label class="appearanceField"><input type="color" data-paraglider-color="gloves" aria-label="Gloves color" /><span>gloves</span></label>
+              </div>
+            </section>
+            <section class="appearanceSection" aria-labelledby="appearanceCanopy">
+              <h3 id="appearanceCanopy">canopy</h3>
+              <div class="appearanceGrid">
+                <label class="appearanceField"><input type="color" data-paraglider-color="canopyPrimary" aria-label="Canopy primary color" /><span>canopy</span></label>
+                <label class="appearanceField"><input type="color" data-paraglider-color="canopySecondary" aria-label="Canopy accent color" /><span>accent</span></label>
+                <label class="appearanceField"><input type="color" data-paraglider-color="canopyPattern" aria-label="Canopy pattern color" /><span>pattern</span></label>
+              </div>
+            </section>
+          </div>
+        </div>
+      </section>
     </div>
     <div id="hud" inert>
       <a id="shareLink" href="#" title="A link to this exact world">share this world</a>
@@ -574,7 +624,7 @@
       <button id="pauseBtn" aria-label="Pause flight" title="Pause flight" aria-pressed="false" disabled>
         pause
       </button>
-      <button id="birdBtn" aria-label="Change the bird" title="Fly as another bird" aria-expanded="false" aria-controls="perch">bird: gull</button>
+      <button id="appearanceBtn" aria-label="Customize paraglider appearance" title="Customize paraglider appearance" aria-expanded="false" aria-controls="appearance">appearance</button>
       <span id="backendLabel" class="dim"></span>
     </div>
 

@@ -1,10 +1,16 @@
 // Fly With Me: the engine. One CPU heightfield, one horizon, one climate rule,
 // the soft illustrated light, streamed rings of whatever the scenery library
-// says stands here, a bird, a camera and a day. The page (index.html) holds
+// says stands here, a paraglider, a camera and a day. The page (index.html) holds
 // the markup and the import map; the library (library/) holds every place.
 import * as THREE from 'three';
-import { buildBird, animateBird } from './birds.js';
-import { plumageCatalog, paintMarking, plumageTile } from './plumage.js';
+import {
+  animateParaglider,
+  createParaglider,
+  DEFAULT_PARAGLIDER,
+  dressParaglider,
+  normalizeParagliderAppearance,
+  PARAGLIDER_COLOR_KEYS,
+} from './paraglider.js';
 import {
   WebGPURenderer,
   MeshStandardNodeMaterial,
@@ -297,16 +303,11 @@ const FOG_DENSITY = L.fogDensity;
 const BIOMES = registry.biomes,
   SPECIES = Object.fromEntries(registry.species.map((entry) => [entry.id, entry])),
   RUINS = registry.ruins,
-  PROPS = registry.props,
-  BIRDS = registry.birds,
-  BIRD = Object.fromEntries(BIRDS.map((entry) => [entry.id, entry]));
+  PROPS = registry.props;
 {
   const errors = validateLibrary(registry);
   if (errors.length) throw new Error('scenery library: ' + errors.join('; '));
 }
-// Every kind in its own colors and in every plumage: the catalog the perch shows.
-const PLUMAGES = registry.plumages,
-  catalog = plumageCatalog(registry);
 // How rare the sites are: one site cell in this many carries a site, before
 // the biome's welcome. Cells are SITE_CELL meters wide.
 const SITE_CELL = 1200,
@@ -492,6 +493,7 @@ function slopeAt(x, z) {
 // Renderer, scene, lights
 // ---------------------------------------------------------------------------
 const canvas = document.getElementById('c');
+let appearanceInputBlocked = false;
 // Multisampling belongs to the scene pass and nowhere else. `antialias` here
 // would also multisample the canvas, where the only thing ever drawn is one
 // full-screen quad: every sample of it takes the same shaded value and the
@@ -608,6 +610,8 @@ const uMoonDir = uniform(new THREE.Vector3(0, 1, 0));
 const uMoonUp = uniform(0); // the moon is above the horizon
 const uMoonLight = uniform(0); // moonlight strength: night, moon up
 const uNight = uniform(0);
+const uGlowStickIntensity = uniform(0);
+const uGlowStickBaseStrength = uniform(0.04);
 const uLowSun = uniform(0); // the sun sits on the horizon
 const uGlow = uniform(C(0)); // the sun-side horizon band
 const uGlowI = uniform(0);
@@ -2335,112 +2339,31 @@ cloudSea.renderOrder = 2;
 scene.add(cloudSea);
 
 // ---------------------------------------------------------------------------
-// Birds. Every kind in library/birds/ is data over the bird kit in
-// src/birds.js: a body and two wings of three hinged segments with painted
-// primaries, and a flight profile the hinges follow. The engine makes the
-// meshes, lights them with its own soft material, measures each kind against
-// its budget by name, keeps the flock the bird's own kind, and drives the
-// hinges. The viewer picks a kind in the corner, never before Begin, and the
-// page remembers it with the other settings; the registry's first is the
-// default.
+// Player. The procedural paraglider rig is the flight pivot and the only
+// player-following subject in the scene. Bird entries remain validated library
+// content, but normal flight does not instantiate a personal flock.
 // ---------------------------------------------------------------------------
-const birdMaterial = propMaterial({ basic: { side: THREE.DoubleSide } });
-const birdKit = { THREE, merge: mergeParts, M };
-let birdKindId = BIRD[storedSettings.bird] ? storedSettings.bird : BIRDS[0].id;
-// The plumage is a second remembered field; null is the kind's own colors.
-let plumageId = catalog.has(storedSettings.plumage) ? storedSettings.plumage : null;
-const birdsMeasured = new Set();
-function dressBird(g, kindId, size = 1, plumage = plumageId) {
-  for (const child of [...g.children]) {
-    g.remove(child);
-    child.traverse((o) => o.isMesh && o.geometry.dispose());
-  }
-  const kind = BIRD[kindId];
-  // the kind in this plumage: recolored data for the kit, then the marking painted over
-  const variant = catalog.variantOf(kind, plumage);
-  const built = paintMarking(buildBird(variant.kind, birdKit), kind, variant.marking, variant.plumage?.accent);
-  if (!birdsMeasured.has(variant.id)) {
-    // one kind is one budget: body and wings together, judged by entry name
-    const whole = mergeParts([{ geometry: built.body }, ...built.wings.flatMap((w) => w.segments.map((seg) => ({ geometry: seg.geometry })))]);
-    const errors = validateBaked(kind, whole);
-    whole.dispose();
-    if (errors.length) throw new Error('scenery library: ' + errors.join('; '));
-    birdsMeasured.add(variant.id);
-  }
-  g.add(new THREE.Mesh(built.body, birdMaterial));
-  const wings = [];
-  for (const wing of built.wings) {
-    let parent = g;
-    const pivots = [];
-    for (const seg of wing.segments) {
-      const pivot = new THREE.Group();
-      pivot.position.set(...seg.at);
-      pivot.add(new THREE.Mesh(seg.geometry, birdMaterial));
-      parent.add(pivot);
-      pivots.push(pivot);
-      parent = pivot;
-    }
-    wings.push({ s: wing.s, pivots });
-  }
-  g.traverse((o) => {
-    if (o.isMesh) {
-      o.castShadow = true;
-      o.receiveShadow = true;
-    }
-  });
-  g.scale.setScalar((kind.scale ?? 1) * size);
-  g.userData.kind = kind;
-  g.userData.kindId = kindId;
-  g.userData.variant = variant;
-  g.userData.wings = wings;
-  g.userData.phase = Math.random() * 6.28;
-  g.userData.flapAmp = 0.1;
-  return g;
-}
-function makeBird(kindId, size = 1, plumage = plumageId) {
-  const g = new THREE.Group();
-  dressBird(g, kindId, size, plumage);
-  g.rotation.order = 'YXZ';
-  return g;
-}
-const animateWings = animateBird;
-const bird = makeBird(birdKindId);
+const playerMaterial = propMaterial({ basic: { side: THREE.DoubleSide } });
+const glowStickColor = stylize(attribute('color', 'vec3'));
+const glowStickMaterial = litMaterial(glowStickColor.mul(uGlowStickBaseStrength), {
+  emissiveNode: glowStickColor.mul(uGlowStickIntensity),
+});
+const paragliderKit = {
+  THREE,
+  merge: mergeParts,
+  M,
+  material: playerMaterial,
+  glowMaterial: glowStickMaterial,
+  glowIntensity: uGlowStickIntensity,
+  glowBaseStrength: uGlowStickBaseStrength,
+};
+let paragliderAppearance = normalizeParagliderAppearance(storedSettings.paraglider);
+// Keep the long-standing `bird` name for the engine's player pivot and public
+// review API. Its visible children are exclusively the paraglider rig.
+const bird = createParaglider(paragliderAppearance, paragliderKit);
 scene.add(bird);
-// how far the kind hangs under its center, in world meters: legs, a long tail
-const birdBelow = () => (bird.userData.kind.below ?? 0) * bird.scale.y;
-
-// companions for the flock moments, always the bird's own kind
-const companions = [];
-for (let i = 0; i < 5; i++) {
-  const b = makeBird(birdKindId, BIRD[birdKindId].flock.scale, catalog.flock(plumageId, i));
-  b.visible = false;
-  scene.add(b);
-  companions.push(b);
-}
-// The viewer's choice: every bird on the page becomes the kind, the page
-// remembers it, and a paused or waiting page shows it at once.
-function setBirdKind(kindId, plumage = plumageId) {
-  if (!BIRD[kindId]) throw new Error('unknown bird: ' + kindId);
-  if (plumage !== null && !catalog.has(plumage)) throw new Error('unknown plumage: ' + plumage);
-  birdKindId = kindId;
-  plumageId = plumage;
-  dressBird(bird, kindId, 1, plumage);
-  // the flock is the bird's kind, in its plumage with a real flock's drift
-  companions.forEach((b, i) => dressBird(b, kindId, BIRD[kindId].flock.scale, catalog.flock(plumage, i)));
-  showBird();
-  saveSettings();
-  if (!running || paused) {
-    last = performance.now();
-    renderer.setAnimationLoop(frame);
-  }
-}
-const formation = [
-  [-9, -1, -7],
-  [9, -1.5, -7],
-  [-17, 1, -14],
-  [17, 0.5, -14],
-  [-25, 2, -21],
-];
+// How far the seated pilot hangs under the flight pivot, in world meters.
+const birdBelow = () => DEFAULT_PARAGLIDER.below;
 
 // ---------------------------------------------------------------------------
 // Sky events. While the sun or the moon crosses the horizon the bird turns to
@@ -2594,9 +2517,6 @@ const state = {
   aim: 0, // climb angle the captain steered to, radians
   aimHold: 0, // how much of the vertical is his, 1 while he steers
   t: 0,
-  flapping: false,
-  flapTimer: 0,
-  flapBurst: 0,
   dragging: false,
   dragButton: -1, // 0 orbits the camera, 2 steers the bird
   lastPX: 0,
@@ -2759,46 +2679,6 @@ function endIntro(how) {
   cloudOrigin = state.t;
   dayRateTarget = 1;
 }
-// The title card. Three seconds into the turn toward the sunrise, "Kun Chen
-// Presents" and then "Fly With Me" come up out of a soft blur, hold while the
-// sun clears the horizon and the bird faces it, and are gone before the
-// climb reaches the clouds. It belongs to the opening: it starts on its beat
-// only while the opening is still playing, and once started it finishes even
-// if the viewer steers, since a card cut off halfway reads as a fault. It runs
-// on the simulation clock, so a pause holds it and the checks can step through it.
-const TITLE = {
-  at: INTRO.side + 3, // seconds after Begin: three seconds into the turn toward the sun
-  presents: [0, 2.6], // seconds after `at` over which the small line comes up
-  name: [1.6, 5.6], // the title, fully up a few seconds after the sun crests
-  out: [11.5, 15], // both fade away
-};
-const title = { started: false, done: false, presents: 0, name: 0 };
-const titleCard = {
-  presents: document.getElementById('titlePresents'),
-  name: document.getElementById('titleName'),
-};
-function updateTitle() {
-  if (title.done) return;
-  const t = state.t - TITLE.at;
-  if (!title.started) {
-    if (!intro.beat || t < 0) return;
-    title.started = true;
-  }
-  const fall = 1 - sstep(TITLE.out[0], TITLE.out[1], t);
-  const up = sstep(TITLE.name[0], TITLE.name[1], t);
-  title.presents = sstep(TITLE.presents[0], TITLE.presents[1], t) * fall;
-  title.name = up * fall;
-  titleCard.presents.style.opacity = title.presents.toFixed(3);
-  titleCard.name.style.opacity = title.name.toFixed(3);
-  // the title sharpens as it comes up and drifts a little larger the whole
-  // time it is on screen; a viewer who asked for less motion gets the fade alone
-  if (!reducedMotion) {
-    const drift = sstep(TITLE.name[0], TITLE.out[1], t);
-    titleCard.name.style.filter = `blur(${((1 - up) * 12).toFixed(2)}px)`;
-    titleCard.name.style.transform = `scale(${(0.955 + 0.06 * drift).toFixed(4)})`;
-  }
-  if (t >= TITLE.out[1]) title.done = true;
-}
 // Now and then the bird drops for a low pass over gentle ground, then climbs back.
 const flight = { lowNext: 160, lowUntil: 0, low: false, lowAmount: 0 };
 function updateFlight(dt) {
@@ -2912,29 +2792,20 @@ function updateFlight(dt) {
   state.bank += (bankTarget - state.bank) * Math.min(1, dt * 2.2);
   const pitchTarget = Math.atan2(state.vy, SPEED) * 1.6;
   state.pitch += (pitchTarget - state.pitch) * Math.min(1, dt * 2.0);
-  // flap bursts: when climbing, and now and then while gliding
-  state.flapTimer -= dt;
-  if (state.flapBurst > 0) {
-    state.flapBurst -= dt;
-    state.flapping = true;
-  } else if (state.vy > 2.5) {
-    state.flapping = true;
-  } else {
-    state.flapping = false;
-    if (state.flapTimer <= 0) {
-      state.flapBurst = 2.2 + Math.random() * 2;
-      state.flapTimer = 7 + Math.random() * 9;
-    }
-  }
   // nudge decay
   if (!state.dragging) {
     state.nudgeYaw *= Math.exp(-dt / 2.4);
     state.nudgeAlt *= Math.exp(-dt / 3.5);
   }
 
-  bird.position.set(state.x, state.y + Math.sin(state.t * 3.1) * (bird.userData.kind.flight.bob ?? 0.06), state.z);
+  bird.position.set(state.x, state.y + Math.sin(state.t * 3.1) * DEFAULT_PARAGLIDER.bob, state.z);
   bird.rotation.set(-state.pitch, state.heading, state.bank);
-  animateWings(bird, dt, state.flapping);
+  animateParaglider(bird, dt, {
+    turnRate: state.yawRate + steerRate,
+    verticalRate: state.vy,
+    aim: state.aim * state.aimHold,
+    time: state.t,
+  });
 }
 
 // Pointer input follows the conventions of World of Warcraft's camera: the left
@@ -3018,7 +2889,7 @@ canvas.addEventListener(
   { passive: false },
 );
 window.addEventListener('keydown', (e) => {
-  if (e.target.closest('button, a, input') || !running) return;
+  if (appearanceInputBlocked || e.target.closest('button, a, input') || !running) return;
   if (e.code === 'Space') {
     e.preventDefault();
     togglePause();
@@ -3049,7 +2920,7 @@ function obstacleFloor(x, z) {
 const CAMERA = {
   dist: 17,
   pitch: 0.3, // elevation above the bird, radians
-  minDist: 9,
+  minDist: 16, // keep the full canopy readable at the closest framing
   maxDist: 40,
   minPitch: -0.5,
   maxPitch: 1.2,
@@ -3084,10 +2955,10 @@ function updateCamera(dt) {
   cam.lift += (lift - cam.lift) * Math.min(1, dt * (lift > cam.lift ? 10 : 1.5));
   want.y = Math.max(want.y + cam.lift, floor + 7);
   camera.position.copy(want);
-  // A kind may move where the camera looks, so a long neck sits in frame; the
-  // camera's place, and so the orbit's pivot, stays on the bird.
-  const look = bird.userData.kind.look,
-    ahead = (look?.ahead ?? 0) * bird.scale.y;
+  // The pilot and overhead canopy share the frame while the orbit stays rigid
+  // on the same flight pivot.
+  const look = DEFAULT_PARAGLIDER.look,
+    ahead = look.ahead ?? 0;
   camera.lookAt(
     state.x + Math.sin(state.heading) * ahead,
     state.y + (look?.rise ?? CAMERA.lookRise),
@@ -3096,52 +2967,8 @@ function updateCamera(dt) {
 }
 
 // ---------------------------------------------------------------------------
-// Moments: rare, scheduled, with cooldowns. For now: a flock that joins and
-// leaves. Cloud crossings come from the altitude schedule.
-// ---------------------------------------------------------------------------
-const moments = { nextFlock: 75, flockStarted: 0, flockUntil: 0, flockOn: false };
-function updateMoments(dt, sound = true) {
-  if (!moments.flockOn && state.t > moments.nextFlock) {
-    moments.flockOn = true;
-    moments.flockStarted = state.t;
-    moments.flockUntil = state.t + 70 + Math.random() * 30;
-    if (sound) audio.chime(2);
-  }
-  if (moments.flockOn && state.t > moments.flockUntil) {
-    moments.flockOn = false;
-    moments.nextFlock = state.t + 95 + Math.random() * 50;
-  }
-  const fx = Math.sin(state.heading),
-    fz = Math.cos(state.heading),
-    rx = Math.cos(state.heading),
-    rz = -Math.sin(state.heading);
-  companions.forEach((b, i) => {
-    const f = formation[i];
-    // ease in from far behind and below; ease out the same way
-    const tIn = Math.min(1, Math.max(0, (state.t - moments.flockStarted) / 14));
-    const tOut = moments.flockOn ? 1 : Math.max(0, 1 - (state.t - moments.flockUntil) / 14);
-    const a = moments.flockStarted > 0 ? Math.min(tIn, tOut) : 0;
-    b.visible = a > 0.01;
-    if (!b.visible) return;
-    const ease = 1 - Math.pow(1 - a, 3);
-    const back = (1 - ease) * 140;
-    const flock = bird.userData.kind.flock,
-      spread = flock.spread ?? 1;
-    const wob = n1(state.t * 0.3 + i * 7.7, S3 + i) * 3 * (flock.wobble ?? 1);
-    b.position.set(
-      state.x + rx * f[0] * spread + fx * (f[2] * spread - back),
-      state.y + f[1] - (1 - ease) * 40 + wob,
-      state.z + rz * f[0] * spread + fz * (f[2] * spread - back),
-    );
-    b.position.y = Math.max(b.position.y, obstacleFloor(b.position.x, b.position.z) + 6);
-    b.rotation.set(-state.pitch * 0.8, state.heading, state.bank * 0.9);
-    animateWings(b, dt, state.flapping || (i % 2 === 0 && state.flapBurst > 0), 0.9 + i * 0.05);
-  });
-}
-
-// ---------------------------------------------------------------------------
-// Sound: everything synthesized. Wind that follows altitude and speed, water
-// near the ocean, a pentatonic chime now and then, a soft brush per wing beat.
+// Sound: everything synthesized. Wind follows altitude and speed, water rises
+// near the ocean, and a pentatonic chime sounds now and then.
 // ---------------------------------------------------------------------------
 const audio = (() => {
   let ctx = null,
@@ -3154,8 +2981,7 @@ const audio = (() => {
     muted = storedSettings.muted === true,
     volume = finite(storedSettings.volume, 0, 1) ?? 0.5,
     started = false;
-  let lastFlapPhase = 0,
-    chimeTimer = 25;
+  let chimeTimer = 25;
   const PENTA = [261.63, 293.66, 329.63, 392.0, 440.0, 523.25, 587.33, 659.25, 783.99];
   function pinkBuffer(seconds) {
     const sr = ctx.sampleRate,
@@ -3270,28 +3096,6 @@ const audio = (() => {
       };
     }
   }
-  function flap() {
-    if (!ctx) return;
-    const t = ctx.currentTime;
-    const src = ctx.createBufferSource();
-    src.buffer = noise;
-    const bp = ctx.createBiquadFilter();
-    bp.type = 'bandpass';
-    bp.frequency.value = 260;
-    bp.Q.value = 1.1;
-    const g = ctx.createGain();
-    g.gain.setValueAtTime(0.0001, t);
-    g.gain.exponentialRampToValueAtTime(0.11, t + 0.05);
-    g.gain.exponentialRampToValueAtTime(0.0001, t + 0.19);
-    src.connect(bp).connect(g).connect(master);
-    src.start(t, Math.random() * 3);
-    src.stop(t + 0.25);
-    src.onended = () => {
-      src.disconnect();
-      bp.disconnect();
-      g.disconnect();
-    };
-  }
   function update(dt) {
     if (!ctx) return;
     const alt = Math.max(0, state.y - heightAt(state.x, state.z));
@@ -3312,10 +3116,6 @@ const audio = (() => {
     const near = heightAt(state.x, state.z) < 0 ? 1 : 0;
     const water = Math.min(1, (under / 8) * 0.8 + near * 0.4) * Math.max(0, 1 - alt / 500);
     waterGain.gain.setTargetAtTime(water * 0.28, ctx.currentTime, 1.2);
-    // wing beats
-    const ph = bird.userData.phase % 6.283;
-    if (state.flapping && ph < lastFlapPhase) flap();
-    lastFlapPhase = ph;
     chimeTimer -= dt;
     if (chimeTimer <= 0) {
       chime(1 + (Math.random() < 0.3 ? 1 : 0));
@@ -3351,7 +3151,6 @@ const audio = (() => {
   return {
     start,
     chime,
-    flap,
     update,
     toggleMute,
     setVolume,
@@ -3376,145 +3175,93 @@ function saveSettings() {
     volume: audio.volume,
     muted: audio.muted,
     camera: { yaw: cam.yaw, pitch: cam.pitch, dist: cam.dist },
-    bird: birdKindId,
-    plumage: plumageId,
+    paraglider: { colors: { ...paragliderAppearance.colors } },
   });
 }
 // ---------------------------------------------------------------------------
-// The perch: the corner control opens two strips, the kinds' shapes over the
-// colors of the kind now flying - its own colors first, then every plumage. A
-// pick in either strip swaps the bird and its flock at once and is remembered;
-// picking a kind keeps the plumage and refreshes the lower strip. An ordinary
-// vertical wheel scrolls a strip sideways, with no modifier key. The perch
-// closes by itself, on Escape, or on a click anywhere else. Inert until Begin.
+// The appearance modal changes only the visible paraglider while retaining the
+// engine-owned player pivot and its maneuver state.
 // ---------------------------------------------------------------------------
-const birdButton = document.getElementById('birdBtn'),
-  perch = document.getElementById('perch'),
-  kindStrip = document.getElementById('perchKinds'),
-  plumageStrip = document.getElementById('perchPlumages'),
-  hudLine = document.getElementById('hud');
-const kindTiles = new Map(),
-  tiles = new Map();
-let shownKindId = null;
-const makeTile = (label, className = 'tile') => {
-  const tile = document.createElement('button');
-  tile.type = 'button';
-  tile.className = className;
-  tile.title = label;
-  tile.setAttribute('aria-label', label);
-  return tile;
-};
-// The strips are built the first time the perch opens: a few dozen inline
-// tiles are not worth paying for on a visit that never looks.
-function buildPerch() {
-  if (kindTiles.size) return;
-  for (const kind of BIRDS) {
-    const tile = makeTile(`Fly as ${/^[aeiou]/i.test(kind.name) ? 'an' : 'a'} ${kind.name}`);
-    tile.dataset.kind = kind.id;
-    tile.innerHTML = plumageTile(catalog.variantOf(kind, null)) + `<span class="name">${kind.name}</span>`;
-    tile.addEventListener('click', () => {
-      setBirdKind(kind.id, plumageId);
-      armPerchIdle();
-    });
-    kindStrip.append(tile);
-    kindTiles.set(kind.id, tile);
-  }
-  showBird();
+const appearanceButton = document.getElementById('appearanceBtn'),
+  appearancePanel = document.getElementById('appearance'),
+  appearanceClose = document.getElementById('appearanceClose'),
+  appearanceInputs = [...document.querySelectorAll('[data-paraglider-color]')],
+  appearancePreviewColors = [...document.querySelectorAll('[data-preview-color]')],
+  appearancePreviewStrokes = [...document.querySelectorAll('[data-preview-stroke]')],
+  skinPresets = [...document.querySelectorAll('[data-skin-preset]')];
+const colorHex = (color) => `#${color.toString(16).padStart(6, '0')}`;
+function showAppearance() {
+  for (const input of appearanceInputs) input.value = colorHex(paragliderAppearance.colors[input.dataset.paragliderColor]);
+  for (const part of appearancePreviewColors) part.setAttribute('fill', colorHex(paragliderAppearance.colors[part.dataset.previewColor]));
+  for (const part of appearancePreviewStrokes) part.setAttribute('stroke', colorHex(paragliderAppearance.colors[part.dataset.previewStroke]));
+  for (const preset of skinPresets)
+    preset.setAttribute('aria-pressed', String(Number.parseInt(preset.dataset.skinPreset, 16) === paragliderAppearance.colors.skin));
 }
-// The lower strip is the one kind's colors, rebuilt whenever the kind changes.
-function buildPlumages(kind) {
-  shownKindId = kind.id;
-  tiles.clear();
-  plumageStrip.replaceChildren();
-  for (const v of catalog.variants) {
-    if (v.base !== kind) continue;
-    const tile = makeTile(v.plumage ? `${v.name}, ${v.marking.id}` : `${v.name}, its own colors`, 'tile' + (v.plumage ? '' : ' own'));
-    tile.dataset.variant = v.id;
-    tile.innerHTML = plumageTile(v);
-    tile.addEventListener('click', () => {
-      setBirdKind(v.base.id, v.plumage?.id ?? null);
-      armPerchIdle();
-    });
-    plumageStrip.append(tile);
-    tiles.set(v.id, tile);
+function setParagliderColor(key, value) {
+  if (!PARAGLIDER_COLOR_KEYS.includes(key)) throw new Error('unknown paraglider color: ' + key);
+  if (!Number.isInteger(value) || value < 0 || value > 0xffffff) throw new Error('invalid paraglider color: ' + value);
+  paragliderAppearance = normalizeParagliderAppearance({
+    colors: { ...paragliderAppearance.colors, [key]: value },
+  });
+  dressParaglider(bird, paragliderAppearance, paragliderKit);
+  showAppearance();
+  saveSettings();
+  if (!running || paused) {
+    last = performance.now();
+    renderer.setAnimationLoop(frame);
   }
 }
-function showBird() {
-  birdButton.textContent = 'bird: ' + BIRD[birdKindId].name;
-  if (!kindTiles.size) return;
-  for (const [id, tile] of kindTiles) tile.setAttribute('aria-pressed', String(id === birdKindId));
-  if (shownKindId !== birdKindId) buildPlumages(BIRD[birdKindId]);
-  const current = bird.userData.variant.id;
-  for (const [id, tile] of tiles) tile.setAttribute('aria-pressed', String(id === current));
-  markOverflow();
+function openAppearance() {
+  if (appearancePanel.classList.contains('open')) return;
+  showAppearance();
+  endDrag();
+  appearanceInputBlocked = true;
+  canvas.inert = true;
+  appearancePanel.inert = false;
+  appearancePanel.setAttribute('aria-hidden', 'false');
+  appearancePanel.classList.add('open');
+  appearanceButton.setAttribute('aria-expanded', 'true');
+  appearanceClose.focus();
 }
-showBird();
-// What is out of sight on a strip is told twice: the edge it can still be
-// scrolled toward fades, and its rail shows how much is in view and where.
-// A strip that fits fades neither edge and has no rail.
-function markOverflow() {
-  for (const strip of [kindStrip, plumageStrip]) {
-    const max = strip.scrollWidth - strip.clientWidth,
-      rail = strip.nextElementSibling;
-    strip.dataset.overflow = max < 1 ? '' : [strip.scrollLeft > 1 ? 'start' : '', strip.scrollLeft < max - 1 ? 'end' : ''].filter(Boolean).join(' ');
-    rail.classList.toggle('on', max >= 1);
-    rail.firstElementChild.style.width = `${((100 * strip.clientWidth) / strip.scrollWidth).toFixed(2)}%`;
-    rail.firstElementChild.style.marginLeft = `${((100 * strip.scrollLeft) / strip.scrollWidth).toFixed(2)}%`;
-  }
+function closeAppearance(restoreFocus = true) {
+  if (!appearancePanel.classList.contains('open')) return;
+  appearancePanel.classList.remove('open');
+  appearancePanel.inert = true;
+  appearancePanel.setAttribute('aria-hidden', 'true');
+  appearanceButton.setAttribute('aria-expanded', 'false');
+  appearanceInputBlocked = false;
+  canvas.inert = !running;
+  if (restoreFocus) appearanceButton.focus();
 }
-// A vertical wheel or trackpad swipe moves an overflowing strip sideways, so
-// the colors need no shift key; a native horizontal swipe is left to scroll.
-const WHEEL_LINE = 16;
-function wheelStrip(e) {
-  const strip = e.currentTarget,
-    max = strip.scrollWidth - strip.clientWidth;
-  if (max < 1 || !e.deltaY || Math.abs(e.deltaX) > Math.abs(e.deltaY)) return;
-  const step = e.deltaMode === 1 ? e.deltaY * WHEEL_LINE : e.deltaMode === 2 ? e.deltaY * strip.clientWidth : e.deltaY;
-  const before = strip.scrollLeft;
-  strip.scrollLeft = Math.max(0, Math.min(max, before + step));
-  if (strip.scrollLeft !== before) e.preventDefault();
+appearanceButton.addEventListener('click', () =>
+  appearancePanel.classList.contains('open') ? closeAppearance() : openAppearance(),
+);
+for (const input of appearanceInputs) {
+  input.addEventListener('input', () => setParagliderColor(input.dataset.paragliderColor, Number.parseInt(input.value.slice(1), 16)));
 }
-for (const strip of [kindStrip, plumageStrip]) {
-  strip.addEventListener('wheel', wheelStrip, { passive: false });
-  strip.addEventListener('scroll', markOverflow, { passive: true });
-}
-let perchIdle = 0;
-const PERCH_IDLE_MS = 7000;
-function armPerchIdle() {
-  clearTimeout(perchIdle);
-  perchIdle = setTimeout(closePerch, PERCH_IDLE_MS);
-}
-// The perch sits just above the controls line, however many lines that wraps to.
-function placePerch() {
-  perch.style.bottom = `${Math.round(window.innerHeight - hudLine.getBoundingClientRect().top + 8)}px`;
-}
-function openPerch() {
-  if (perch.classList.contains('open')) return;
-  buildPerch();
-  placePerch();
-  perch.inert = false;
-  perch.classList.add('open');
-  birdButton.setAttribute('aria-expanded', 'true');
-  showBird();
-  kindTiles.get(birdKindId)?.scrollIntoView({ block: 'nearest', inline: 'center' });
-  tiles.get(bird.userData.variant.id)?.scrollIntoView({ block: 'nearest', inline: 'center' });
-  markOverflow();
-  armPerchIdle();
-}
-function closePerch() {
-  clearTimeout(perchIdle);
-  if (!perch.classList.contains('open')) return;
-  perch.classList.remove('open');
-  perch.inert = true;
-  birdButton.setAttribute('aria-expanded', 'false');
-}
-birdButton.addEventListener('click', () => (perch.classList.contains('open') ? closePerch() : openPerch()));
-for (const type of ['pointermove', 'pointerdown', 'focusin', 'wheel']) perch.addEventListener(type, armPerchIdle, { passive: true });
-document.addEventListener('pointerdown', (e) => {
-  if (!perch.contains(e.target) && !birdButton.contains(e.target)) closePerch();
+for (const preset of skinPresets)
+  preset.addEventListener('click', () => setParagliderColor('skin', Number.parseInt(preset.dataset.skinPreset, 16)));
+appearanceClose.addEventListener('click', () => closeAppearance());
+appearancePanel.addEventListener('pointerdown', (e) => {
+  if (e.target === appearancePanel) closeAppearance();
 });
+showAppearance();
 document.addEventListener('keydown', (e) => {
-  if (e.key === 'Escape') closePerch();
+  if (e.key === 'Escape') {
+    closeAppearance();
+    return;
+  }
+  if (e.key !== 'Tab' || !appearancePanel.classList.contains('open')) return;
+  const focusable = [...appearancePanel.querySelectorAll('button, input')].filter((element) => !element.disabled);
+  const first = focusable[0],
+    lastFocusable = focusable.at(-1);
+  if (e.shiftKey && document.activeElement === first) {
+    e.preventDefault();
+    lastFocusable.focus();
+  } else if (!e.shiftKey && document.activeElement === lastFocusable) {
+    e.preventDefault();
+    first.focus();
+  }
 });
 const muteButton = document.getElementById('muteBtn'),
   volumeSlider = document.getElementById('volume');
@@ -3609,6 +3356,11 @@ function updateAtmosphere(dt) {
   const moonAbove = sstep(-0.02, 0.12, _moonDir.y);
   const moonLight = sstep(-0.09, -0.2, sy) * moonAbove;
   uNight.value = night;
+  // The stored color stays on the geometry. In daylight the material shows
+  // only a dark trace of it; the existing night ramp restores that color and
+  // adds emission as the world gets dark.
+  uGlowStickBaseStrength.value = 0.04 + night * 0.96;
+  uGlowStickIntensity.value = night * 5;
   uSunDir.value.copy(_sunDir);
   uMoonDir.value.copy(_moonDir);
   uMoonUp.value = moonAbove;
@@ -3702,19 +3454,12 @@ function restoreFlight(stored) {
   dayPhase = phase % 1;
   cloudSchedule = n('cloudSchedule', 0, 1) ?? 0;
   cloudOrigin = n('cloudOrigin') ?? -150;
-  const low = stored.low ?? {},
-    flock = stored.flock ?? {};
+  const low = stored.low ?? {};
   Object.assign(flight, {
     lowNext: finite(low.next, 0) ?? t + 160,
     lowUntil: finite(low.until, 0) ?? 0,
     low: low.on === true,
     lowAmount: finite(low.amount, 0, 1) ?? 0,
-  });
-  Object.assign(moments, {
-    nextFlock: finite(flock.next, 0) ?? t + 75,
-    flockStarted: finite(flock.started, 0) ?? 0,
-    flockUntil: finite(flock.until, 0) ?? 0,
-    flockOn: flock.on === true,
   });
   skyBodies(dayPhase, _sunDir, _moonDir);
   updateSunward();
@@ -3737,12 +3482,6 @@ function flightMemory() {
     cloudSchedule,
     cloudOrigin,
     low: { next: flight.lowNext, until: flight.lowUntil, on: flight.low, amount: flight.lowAmount },
-    flock: {
-      next: moments.nextFlock,
-      started: moments.flockStarted,
-      until: moments.flockUntil,
-      on: moments.flockOn,
-    },
     released: sunward.released,
   };
 }
@@ -3800,7 +3539,6 @@ const push = (list, value) => {
 function advance(dt, sound = true) {
   if (disposed || !Number.isFinite(dt) || dt <= 0 || dt > 0.05) return;
   updateFlight(dt);
-  updateTitle();
   time.value = state.t;
   updateHeightfield(state.x, state.z);
   updatePlumes(state.t);
@@ -3814,7 +3552,6 @@ function advance(dt, sound = true) {
   cloudSea.position.set(state.x, DECK_Y - 55, state.z);
   placeTrees(state.x, state.z);
   updateClouds(state.x, state.z, state.t);
-  updateMoments(dt, sound);
   updateCamera(dt);
   placeGrass(camera.position.x, camera.position.z);
   updateAtmosphere(dt);
@@ -3874,7 +3611,7 @@ function frame(now) {
     updateClouds(state.x, state.z, 0);
     bird.position.set(state.x, state.y, state.z);
     bird.rotation.set(0, state.heading, 0);
-    animateWings(bird, dt, false);
+    animateParaglider(bird, dt, { time: state.t });
     updateCamera(dt);
     placeGrass(camera.position.x, camera.position.z);
     updateAtmosphere(0);
@@ -3940,10 +3677,6 @@ renderer.setAnimationLoop(frame);
 
 window.addEventListener('resize', () => {
   if (disposed) return;
-  if (perch.classList.contains('open')) {
-    placePerch();
-    markOverflow();
-  }
   camera.aspect = window.innerWidth / window.innerHeight;
   camera.updateProjectionMatrix();
   renderer.setPixelRatio(renderScale());
@@ -4063,11 +3796,11 @@ window.__fly = {
   trace,
   renderer,
   camera,
-  moments,
   heightAt,
   obstacleFloor,
   dispose,
   step: (dt) => advance(dt, false),
+  animateParaglider: (dt, motion) => animateParaglider(bird, dt, motion),
   capture,
   surface: {
     cell: CELL,
@@ -4088,7 +3821,7 @@ window.__fly = {
     cloudSea,
     sky,
     bird,
-    companions,
+    paraglider: bird,
     sun,
     groundShade: { map: aoMap, origin: aoOrigin.value, span: AO_SPAN },
   },
@@ -4138,8 +3871,6 @@ window.__fly = {
   aim: AIM,
   intro,
   opening: INTRO,
-  title,
-  titleCard: TITLE,
   get ready() {
     return ready;
   },
@@ -4169,8 +3900,8 @@ window.__fly = {
     species: SPECIES,
     ruins: RUINS,
     props: PROPS,
-    birds: BIRDS,
-    plumages: PLUMAGES,
+    birds: registry.birds,
+    plumages: registry.plumages,
     markings: registry.markings,
     validate: () => validateLibrary(registry),
     validateBaked,
@@ -4178,15 +3909,10 @@ window.__fly = {
   sky: { sun: _sunDir, moon: _moonDir, events: SKY_EVENTS, galaxy },
   begin: () => beginBtn.click(),
   renderStyle: 'soft',
-  birds: BIRDS.map((entry) => entry.id),
-  get bird() {
-    return birdKindId;
+  get appearance() {
+    return paragliderAppearance;
   },
-  setBird: setBirdKind,
-  plumages: PLUMAGES.map((p) => p.id),
-  variants: catalog.variants.map((v) => v.id),
-  get plumage() {
-    return plumageId;
-  },
-  setPlumage: (plumage) => setBirdKind(birdKindId, plumage),
+  defaultAppearance: DEFAULT_PARAGLIDER,
+  appearanceColors: PARAGLIDER_COLOR_KEYS,
+  setParagliderColor,
 };

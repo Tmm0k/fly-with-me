@@ -59,10 +59,16 @@ async function flightChecks() {
     gate.classList.contains('ready') && !gate.classList.contains('gone') && !gate.inert && !doc.getElementById('beginBtn').disabled,
     'the gate stands on the drawn world with Begin ready',
   );
-  assert(!z.title.started && z.title.name === 0 && z.title.presents === 0, 'no title card before Begin');
+  assert(!doc.getElementById('title'), 'the removed intro title has no DOM or loading-state placeholder');
   assert(
-    doc.getElementById('hud').inert && z.bird === z.library.birds[0].id && z.objects.bird.userData.kindId === z.bird,
-    "before Begin the bird is the registry's first and its control is out of reach",
+    doc.getElementById('hud').inert && z.objects.bird === z.objects.paraglider && z.objects.bird.name === 'paraglider',
+    'before Begin the sole player subject is the paraglider',
+  );
+  assert(
+    !doc.getElementById('birdBtn') && !doc.getElementById('perch') &&
+      !('companions' in z.objects) && !('moments' in z) && !('setBird' in z) && !('setPlumage' in z) &&
+      !('flapping' in z.state) && !('flapTimer' in z.state) && !('flapBurst' in z.state),
+    'companion meshes, scheduling APIs, flock controls and obsolete player flapping state are absent',
   );
   assert(!z.resumed && z.volume === 0.5, 'a fresh visit starts at half volume');
   assert(
@@ -121,18 +127,17 @@ async function flightChecks() {
   assert(z.audioState === 'running', 'visibility handler resumes audio');
   const canvas = doc.getElementById('c');
   assert(['side', 'pivot'].includes(z.intro.beat), 'the opening is under way when the viewer first steers');
-  const T = z.titleCard,
-    O0 = z.opening;
+  const O0 = z.opening;
   while (z.state.t < O0.side + 0.5) z.step(0.05);
   assert(
-    z.intro.beat === 'pivot' && !z.title.started && z.title.presents === 0,
-    'the title card stays hidden for the first three seconds of the turn',
+    z.intro.beat === 'pivot' && !doc.getElementById('title'),
+    'the sunrise turn begins without an intro title',
     `t ${z.state.t.toFixed(1)}`,
   );
   while (z.state.t < O0.side + 3.5) z.step(0.05);
   assert(
-    z.intro.beat === 'pivot' && z.title.started && z.title.presents > 0 && z.title.name < 1,
-    'the title card begins three seconds into the turn toward the sun',
+    z.intro.beat === 'pivot' && !doc.getElementById('title'),
+    'the opening remains visually clear during the turn toward the sun',
     `t ${z.state.t.toFixed(1)}`,
   );
   canvas.dispatchEvent(new win.KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true, cancelable: true }));
@@ -159,29 +164,8 @@ async function flightChecks() {
     'pause stops simulation, rendering and audio',
   );
 
-  z.moments.flockOn = false;
-  z.moments.nextFlock = z.state.t;
-  for (let i = 0; i < 6; i++) z.step(0.05);
-  const arriving = z.objects.companions.find((b) => b.visible);
-  assert(
-    arriving && arriving.position.distanceTo(z.objects.bird.position) > 100,
-    'flock arrives from a distance instead of popping into formation',
-  );
-  {
-    // A title card that has begun finishes even though the steer ended the
-    // opening: it comes fully up, holds, and is gone, on the simulation clock.
-    const titleName = doc.getElementById('titleName');
-    while (z.state.t < O0.side + 3 + T.name[1]) z.step(0.05);
-    assert(
-      z.title.name === 1 && z.title.presents === 1 && Number(titleName.style.opacity) === 1,
-      'the steered opening still brings the title card fully up',
-    );
-    while (z.state.t < O0.side + 3 + T.out[1]) z.step(0.05);
-    assert(
-      z.title.done && z.title.name === 0 && Number(titleName.style.opacity) === 0 && !z.intro.beat,
-      'the title card fades away and leaves the flight clear',
-    );
-  }
+  while (z.state.t < O0.side + 18) z.step(0.05);
+  assert(!doc.getElementById('title') && !z.intro.beat, 'a steered opening stays clear of intro text');
 
   // The scenery library and the biomes it describes. The library validates
   // clean, and refuses a contribution outside the palette envelope or with an
@@ -241,10 +225,6 @@ async function flightChecks() {
       'the library refuses a neon plumage and a first marking that paints, naming them',
     );
     assert(library.validate().length === 0, 'the library is whole again after the plumage trial');
-    const birdBody = z.objects.bird.children.find((o) => o.isMesh).geometry;
-    const tightBird = library.validateBaked({ kind: 'bird', id: 'trial', budget: { triangles: 1 } }, birdBody);
-    assert(tightBird.length === 1 && tightBird[0].startsWith('bird trial:'), 'a baked bird over its triangle budget is refused by name');
-    assert(library.validateBaked(firstBird, birdBody).length === 0, 'the bird fits its budget');
     assert(
       Object.keys(z.objects.props).length === library.props.length && library.props.every((p) => z.objects.props[p.id]),
       'every prop kind in the registry has a pool in the world',
@@ -485,7 +465,7 @@ async function flightChecks() {
   // 520 m along the bird's own bending look-ahead, which is what the flight
   // steers by; the ground straight below varies with terrain.
   const floorAhead = () => z.terrainAhead(520);
-  // Six simulated minutes exercise streamed windows, both cloud schedules and flocks.
+  // Six simulated minutes exercise streamed windows and both cloud schedules.
   // Same executable update path as RAF, without scheduling accelerated audio. The
   // day starts in the night before the moonset, so the flight passes the moonset and
   // sunrise pulls while it climbs, and the low pass below is asked for in the day's
@@ -680,6 +660,14 @@ async function flightChecks() {
   );
   canvas.dispatchEvent(new win.WheelEvent('wheel', { deltaY: 300, bubbles: true, cancelable: true }));
   assert(z.cam.dist > orbit.dist, 'the wheel zooms the camera out');
+  const usefulZoom = z.cam.dist;
+  for (let i = 0; i < 12; i++)
+    canvas.dispatchEvent(new win.WheelEvent('wheel', { deltaY: -1000, bubbles: true, cancelable: true }));
+  assert(z.cam.dist === 16, 'zooming in stops where the full paraglider remains useful in frame');
+  for (let i = 0; i < 12; i++)
+    canvas.dispatchEvent(new win.WheelEvent('wheel', { deltaY: 1000, bubbles: true, cancelable: true }));
+  assert(z.cam.dist === 40, 'zooming out keeps the established world-view limit');
+  z.cam.dist = usefulZoom;
   const headingBefore = z.state.heading;
   let wandered = 0;
   pointer('pointerdown', 100, 100, 2);
@@ -1246,99 +1234,332 @@ async function flightChecks() {
   button('muteBtn');
   assert(doc.getElementById('muteBtn').textContent === 'sound off' && z.muted, 'sound can be turned off again');
 
-  // The bird: the corner control opens the perch's two strips, the kinds' shapes
-  // over the flying kind's colors; every bird on the page becomes what is picked
-  // where it is, a legged kind keeps its legs off the ground, a kind may move
-  // where the camera looks but not where it hangs, and the page remembers the
-  // choice.
+  // The paraglider is the sole player-following subject. Its canopy, pilot,
+  // harness, lines, risers and arms remain separate animation groups, and its
+  // cosmetic colors are independent.
   {
-    const birds = z.library.birds,
-      birdButton = doc.getElementById('birdBtn');
-    assert(!doc.getElementById('hud').inert && birdButton.textContent.includes(birds[0].name), 'after Begin the bird control is in reach and names the first kind');
-    const before = z.objects.bird.position.clone();
-    const perch = doc.getElementById('perch');
-    assert(perch.inert && !perch.classList.contains('open'), 'the perch is closed and out of reach until the control opens it');
-    birdButton.click();
-    assert(perch.classList.contains('open') && !perch.inert, 'the corner control opens the perch');
-    const kindTiles = [...perch.querySelectorAll('#perchKinds .tile[data-kind]')],
-      colorTiles = () => [...perch.querySelectorAll('#perchPlumages .tile[data-variant]')];
+    const rig = z.objects.paraglider,
+      colors = rig.userData.appearance.colors,
+      animationState = rig.userData.animation;
+    let parts = rig.userData.parts;
     assert(
-      kindTiles.length === birds.length && birds.every((b) => kindTiles.some((t) => t.dataset.kind === b.id)),
-      'the upper strip holds every kind, one shape each',
-    );
-    const colorsOf = (kind) => [kind, ...z.plumages.map((p) => kind + '-' + p)];
-    assert(
-      colorTiles()
-        .map((t) => t.dataset.variant)
-        .join() === colorsOf(birds[0].id).join(),
-      "the lower strip holds the flying kind's own colors first, then its plumages, and no other kind's",
-    );
-    kindTiles.find((t) => t.dataset.kind === birds[1].id).click();
-    assert(
-      z.bird === birds[1].id && z.plumage === null && z.objects.bird.userData.kindId === birds[1].id && birdButton.textContent.includes(birds[1].name),
-      'a shape tile flies that kind in its own colors and the control names it',
+      rig === z.objects.bird && rig.name === 'paraglider' &&
+        ['canopy', 'pilot', 'torso', 'shoulders', 'head', 'neck', 'harness', 'harnessBackpack', 'glowStick', 'glowStickMount', 'lines', 'leftArm', 'rightArm', 'leftGlove', 'rightGlove', 'risers', 'jacket', 'pants', 'pantsSeat', 'seatedLegs', 'shoes', 'skin', 'headwear', 'sunglasses'].every((name) => parts[name]),
+      'the player is a paraglider with separately addressable rig, clothing, skin, headwear, sunglasses, gloves and shoes',
     );
     assert(
-      colorTiles()
-        .map((t) => t.dataset.variant)
-        .join() === colorsOf(birds[1].id).join(),
-      'picking a kind refreshes the colors to that kind',
+      parts.shoulders.parent === parts.torso && parts.head.parent === parts.shoulders && parts.neck.parent === parts.shoulders &&
+        parts.jacket.parent === parts.shoulders && parts.leftArm.parent === parts.shoulders && parts.rightArm.parent === parts.shoulders,
+      'the head and tapered neck seat into the shirt shoulders without changing the animated arm pivots',
     );
-    assert(z.objects.companions.every((b) => b.userData.kindId === birds[1].id), "the flock is the bird's own kind");
-    assert(z.objects.bird.position.distanceTo(before) < 0.000001, 'changing the bird leaves it where it was');
-    const pivot = z.objects.bird.userData.wings[0].pivots[0],
-      hinge = pivot.rotation.z;
-    z.state.flapBurst = 5;
-    z.step(0.05);
-    assert(pivot.rotation.z !== hinge, 'the new kind beats its wings');
-    // The colors overflow their strip, and an ordinary vertical wheel - no
-    // shift - scrolls it sideways, with the reachable edge faded.
-    const colorStrip = doc.getElementById('perchPlumages');
-    assert(colorStrip.scrollWidth > colorStrip.clientWidth + 1 && colorStrip.dataset.overflow.includes('end'), 'the colors overflow their strip and its far edge fades');
-    const scrolledFrom = colorStrip.scrollLeft;
-    colorStrip.dispatchEvent(new win.WheelEvent('wheel', { deltaY: 120, deltaX: 0, bubbles: true, cancelable: true }));
-    assert(colorStrip.scrollLeft > scrolledFrom, 'a plain vertical wheel scrolls the colors sideways');
-    const plumageTile = colorTiles().find((t) => t.dataset.variant === birds[1].id + '-' + z.plumages[3]);
-    plumageTile.click();
+    for (const part of [parts.skin, parts.neck, parts.jacket]) part.geometry.computeBoundingBox();
     assert(
-      z.plumage === z.plumages[3] && z.objects.bird.userData.variant.id === plumageTile.dataset.variant && z.objects.bird.userData.kindId === birds[1].id,
-      'a plumage tile recolors the same kind',
+      parts.neck.geometry.boundingBox.max.y > parts.head.position.y + parts.skin.geometry.boundingBox.min.y &&
+        parts.neck.geometry.boundingBox.min.y < parts.jacket.geometry.boundingBox.max.y,
+      'the tapered neck overlaps both the jaw and shirt collar instead of leaving a detached gap',
     );
     assert(
-      z.objects.companions.every((b) => b.userData.kindId === birds[1].id && b.userData.variant.plumage),
-      "the flock wears the bird's kind and a plumage of its family",
+      z.appearanceColors.length === 12 && z.appearanceColors.every((name) => Number.isInteger(colors[name])),
+      'every requested paraglider cosmetic has an independent configured color',
     );
-    kindTiles.find((t) => t.dataset.kind === birds[2].id).click();
-    assert(z.bird === birds[2].id && z.plumage === z.plumages[3] && z.objects.bird.userData.variant.id === birds[2].id + '-' + z.plumages[3], 'picking a shape keeps the plumage');
+    assert(
+      z.appearanceColors.every((name) => colors[name] === z.defaultAppearance.colors[name]) &&
+        colors.jacket < 0x303030 && colors.pants === 0x765238 && colors.shoes === 0xf2f0e8 &&
+        colors.skin === 0xb98268 && colors.glowStick === 0x39ff6a,
+      'the default pilot uses the dark top and headwear, brown pants, white shoes and a warm body color',
+    );
+    assert(
+      parts.shoes.children.map((child) => child.name).join() === 'shoe-uppers,shoe-soles' &&
+        parts.shoes.children.every((child) => child.geometry.attributes.position.count > 0) &&
+        parts.shoes.parent === parts.pilot && parts.pants.parent === parts.pilot &&
+        parts.pants.children.map((child) => child.name).join() === 'pants-seat,seated-legs' &&
+        parts.pants.getObjectByName('seated-legs') !== parts.shoes && parts.harness.parent === parts.pilot,
+      'modeled shoe uppers and soles are a distinct pilot feature',
+    );
+    parts.harnessBackpack.geometry.computeBoundingBox();
+    parts.glowStick.geometry.computeBoundingBox();
+    const backpackBox = parts.harnessBackpack.geometry.boundingBox,
+      glowBox = parts.glowStick.geometry.boundingBox;
+    assert(
+      parts.harnessBackpack.parent === parts.harness && parts.glowStickMount.parent === parts.harness &&
+        parts.glowStick.parent === parts.harness && backpackBox.min.z < -0.64 && backpackBox.max.y < 0.85 &&
+        glowBox.max.y - glowBox.min.y > (glowBox.max.x - glowBox.min.x) * 3 &&
+        Math.abs(glowBox.max.x + glowBox.min.x) < 0.000001,
+      'a compact rounded backpack and centered vertical glow stick are attached to the animated harness',
+    );
+    const savedGlowPhase = z.dayPhase;
+    z.dayPhase = 0.5;
+    z.step(0.001);
+    const dayGlow = parts.glowIntensity.value,
+      dayGlowBase = parts.glowBaseStrength.value;
+    const glowTransition = [];
+    const glowBaseTransition = [];
+    for (let i = 0; i <= 40; i++) {
+      z.dayPhase = event('sun', false).phase + i * 0.003;
+      z.step(0.000001);
+      glowTransition.push(parts.glowIntensity.value);
+      glowBaseTransition.push(parts.glowBaseStrength.value);
+    }
+    const nightGlow = Math.max(...glowTransition),
+      nightGlowBase = Math.max(...glowBaseTransition);
+    z.dayPhase = savedGlowPhase;
+    z.step(0.001);
+    assert(
+      dayGlow === 0 && dayGlowBase > 0 && dayGlowBase <= 0.05 && nightGlowBase > 0.99 &&
+        glowTransition.every((value) => Number.isFinite(value) && value >= 0 && value <= 5) &&
+        glowBaseTransition.every((value) => Number.isFinite(value) && value >= dayGlowBase && value <= 1) &&
+        glowTransition.some((value) => value > 0 && value < 5) &&
+        glowTransition.every((value, index) => index === 0 || value >= glowTransition[index - 1] - 0.000001) &&
+        glowBaseTransition.every((value, index) => index === 0 || value >= glowBaseTransition[index - 1] - 0.000001) &&
+        nightGlow > 4.9,
+      'the glow stick has zero daytime emission, a deeply muted daytime base and smooth finite color and emission ramps into night',
+    );
+    const pilotMeshes = [];
+    parts.pilot.traverse((part) => {
+      if (part.geometry) pilotMeshes.push(part);
+    });
+    assert(
+      parts.head.children.map((child) => child.name).join() === 'skin,headwear,sunglasses' &&
+        parts.leftGlove.name === 'glove' && parts.rightGlove.name === 'glove' &&
+        pilotMeshes.length >= 14 && pilotMeshes.every((part) =>
+          [...part.geometry.attributes.position.array].every(Number.isFinite)),
+      'the refined avatar keeps independent face accessories and gloves with only finite pilot vertices',
+    );
+    assert(
+      !rig.userData.wings && rig.children.every((child) => ['canopy', 'pilot', 'suspension-lines'].includes(child.name)),
+      'the player hierarchy contains no bird body or wing anatomy',
+    );
+    const canopySurface = parts.canopySurface,
+      cellOpenings = parts.cellOpenings;
+    canopySurface.geometry.computeBoundingBox();
+    const canopySpan = canopySurface.geometry.boundingBox.max.x - canopySurface.geometry.boundingBox.min.x;
+    assert(
+      canopySurface.name === 'canopy-surface' && cellOpenings.name === 'canopy-cell-openings' &&
+        canopySurface.userData.cellCount === 28 && cellOpenings.userData.cellCount === 28,
+      'the canopy retains 28 repeated inflated cells and one rounded intake mouth per cell',
+    );
+    assert(
+      cellOpenings.userData.intakeDepth >= 0.1 && cellOpenings.userData.openingSegments >= 10 &&
+        cellOpenings.geometry.attributes.position.count ===
+          cellOpenings.userData.cellCount * cellOpenings.userData.openingSegments * 9,
+      'every cell mouth has a short tunnel and recessed interior plate rather than a flat marking',
+    );
+    assert(
+      [canopySurface, cellOpenings].every((part) =>
+        [...part.geometry.attributes.position.array].every(Number.isFinite)),
+      'the refined canopy and recessed intakes contain only finite vertices',
+    );
+    assert(canopySpan >= 10 && canopySpan <= 10.3, 'the refined canopy remains inside the established gameplay span');
+    assert(!parts.canopy.getObjectByName('canopy-m-pattern'), 'the obsolete M marking is absent from the refined canopy');
+    const suspensionRecords = parts.lineRecords.filter((record) => record.mesh.name === 'suspension-line-bundle'),
+      canopyBrakeRecords = parts.lineRecords.filter((record) => record.mesh.name === 'brake-line-bundle');
+    assert(
+      suspensionRecords.length === 12 && canopyBrakeRecords.length === 2 &&
+        canopyBrakeRecords.every((record) => record.to.position.z < Math.min(...suspensionRecords.map((line) => line.to.position.z))),
+      'six suspension attachments per half-wing converge on the risers while brake lines reach the trailing edge',
+    );
+    assert(typeof z.animateParaglider === 'function', 'the engine exposes the paraglider-specific maneuver animator');
+    const M4 = z.camera.matrixWorld.constructor,
+      V3 = z.camera.position.constructor;
+    const lineError = () => {
+      rig.updateWorldMatrix(true, true);
+      let worst = 0;
+      const instance = new M4(),
+        worldLine = new M4(),
+        low = new V3(),
+        high = new V3(),
+        from = new V3(),
+        to = new V3();
+      for (const record of parts.lineRecords) {
+        record.mesh.getMatrixAt(record.index, instance);
+        worldLine.multiplyMatrices(record.mesh.matrixWorld, instance);
+        low.set(0, -0.5, 0).applyMatrix4(worldLine);
+        high.set(0, 0.5, 0).applyMatrix4(worldLine);
+        record.from.getWorldPosition(from);
+        record.to.getWorldPosition(to);
+        worst = Math.max(worst, low.distanceTo(from), high.distanceTo(to));
+      }
+      return worst;
+    };
+    const brakeRecords = canopyBrakeRecords;
+    const handHeight = (record) => parts.pilot.worldToLocal(record.from.getWorldPosition(new V3())).y;
+    for (let i = 0; i < 120; i++) z.animateParaglider(0.05, { time: i * 0.05 });
+    const neutralHandHeight = handHeight(brakeRecords[0]);
+    for (let i = 0; i < 50; i++) z.animateParaglider(0.05, { turnRate: 0.22, time: 6 + i * 0.05 });
+    const gentleLeftDrop = neutralHandHeight - handHeight(brakeRecords[0]);
+    for (let i = 0; i < 120; i++) z.animateParaglider(0.05, { time: 8.5 + i * 0.05 });
+    z.animateParaglider(0.05, { turnRate: 0.55, time: 14.5 });
+    assert(
+      Math.abs(parts.canopy.rotation.z) > Math.abs(parts.pilot.rotation.z) * 1.5,
+      'the canopy leads a turn before the suspended pilot follows',
+    );
+    for (let i = 1; i < 50; i++) z.animateParaglider(0.05, { turnRate: 0.55, time: 14.5 + i * 0.05 });
+    const leftPose = {
+      canopy: parts.canopy.rotation.z,
+      pilot: parts.pilot.rotation.z,
+      leftBrake: parts.leftForearm.rotation.x,
+      rightBrake: parts.rightForearm.rotation.x,
+      leftHand: handHeight(brakeRecords[0]),
+      rightHand: handHeight(brakeRecords[1]),
+      torsoShift: parts.torso.position.x,
+      torsoLean: parts.torso.rotation.z,
+      hipShift: parts.pants.position.x,
+      legLean: parts.pants.rotation.z,
+    };
+    assert(
+      leftPose.canopy < -0.08 && leftPose.pilot < -0.12 && leftPose.leftBrake > leftPose.rightBrake + 0.25 && leftPose.leftHand < leftPose.rightHand,
+      'a left turn banks canopy and pilot left while lowering the left brake hand',
+    );
+    assert(
+      neutralHandHeight - leftPose.leftHand > gentleLeftDrop + 0.08 &&
+        parts.leftArm.position.y < parts.rightArm.position.y - 0.04,
+      'strong brake input lowers the inside shoulder, elbow and hand farther than gentle input',
+    );
+    assert(
+      leftPose.torsoShift < -0.04 && leftPose.torsoLean < -0.05 && leftPose.hipShift < -0.025 &&
+        Math.abs(leftPose.hipShift) < Math.abs(leftPose.torsoShift) && Math.abs(leftPose.legLean) < Math.abs(leftPose.torsoLean),
+      'the torso and seated hips shift into a left turn while the lower body follows with less motion',
+    );
+    assert(lineError() < 0.001, 'suspension and brake lines remain joined during a left turn');
+    for (let i = 0; i < 70; i++) z.animateParaglider(0.05, { turnRate: -0.55, time: 17 + i * 0.05 });
+    assert(
+      parts.canopy.rotation.z > 0.08 &&
+        parts.pilot.rotation.z > 0.12 &&
+        parts.rightForearm.rotation.x > parts.leftForearm.rotation.x + 0.25 &&
+        handHeight(brakeRecords[1]) < handHeight(brakeRecords[0]) &&
+        parts.torso.position.x > 0.04 && parts.pants.position.x > 0.025 &&
+        parts.rightArm.position.y < parts.leftArm.position.y - 0.04,
+      'a right turn mirrors the bank, lean and brake-hand motion',
+    );
+    assert(lineError() < 0.001, 'suspension and brake lines remain joined during a right turn');
+    assert(
+      [parts.canopy, parts.pilot, parts.torso, parts.harness, parts.pants, parts.shoes, parts.leftArm, parts.rightArm].every((part) =>
+        [...part.position.toArray(), ...part.quaternion.toArray(), ...part.scale.toArray()].every(Number.isFinite)),
+      'layered maneuver animation keeps every pilot control transform finite',
+    );
+    z.animateParaglider(0.05, { verticalRate: 11, aim: 0.3, time: 20.5 });
+    assert(parts.canopy.rotation.x !== 0 && parts.pilot.rotation.x !== 0, 'climb intent gives the canopy and suspended pilot a subtle relative pitch response');
+    for (let i = 0; i < 160; i++) z.animateParaglider(0.05, { time: 20.55 + i * 0.05 });
+    assert(
+      Math.abs(parts.canopy.rotation.z) < 0.015 &&
+        Math.abs(parts.pilot.rotation.z) < 0.015 &&
+        Math.abs(parts.leftForearm.rotation.x) < 0.015 &&
+        Math.abs(parts.rightForearm.rotation.x) < 0.015 &&
+        Math.abs(parts.torso.position.x) < 0.015 &&
+        Math.abs(parts.torso.rotation.z) < 0.015 &&
+        Math.abs(parts.pants.position.x) < 0.015 &&
+        Math.abs(parts.pants.rotation.z) < 0.015,
+      'released steering settles smoothly back toward neutral',
+    );
+    assert(lineError() < 0.001, 'dynamic lines remain attached after the rig settles');
+    assert(!doc.getElementById('hud').inert && !doc.getElementById('birdBtn'), 'after Begin the HUD remains available without a flock control');
+    const appearancePanel = doc.getElementById('appearance'),
+      appearanceButton = doc.getElementById('appearanceBtn'),
+      appearanceClose = doc.getElementById('appearanceClose'),
+      appearanceInputs = [...appearancePanel.querySelectorAll('[data-paraglider-color]')];
+    assert(appearancePanel.inert && !appearancePanel.classList.contains('open'), 'the appearance controls are closed and inert until requested');
+    appearanceButton.click();
+    assert(
+      appearancePanel.classList.contains('open') && !appearancePanel.inert && appearancePanel.getAttribute('aria-hidden') === 'false' &&
+        appearanceInputs.length === z.appearanceColors.length && doc.activeElement === appearanceClose && doc.getElementById('c').inert,
+      'the HUD opens a focus-managed modal with one color control for every paraglider appearance slot',
+    );
+    assert(z.running && !z.paused, 'the appearance modal isolates flight input without pausing or resetting the world');
+    appearanceClose.click();
+    assert(appearancePanel.inert && !appearancePanel.classList.contains('open') && doc.activeElement === appearanceButton && !doc.getElementById('c').inert, 'the close control dismisses the modal and restores canvas input and focus');
+    appearanceButton.click();
     doc.dispatchEvent(new win.KeyboardEvent('keydown', { key: 'Escape' }));
-    assert(!perch.classList.contains('open') && perch.inert, 'Escape closes the perch');
-    z.setBird(birds[0].id);
-    z.setPlumage(null);
-    assert(z.bird === birds[0].id && z.plumage === null && z.objects.bird.userData.variant.id === birds[0].id, 'the first kind in its own colors again');
-    const legged = birds.find((b) => b.below > 0);
-    if (legged) {
-      z.setBird(legged.id);
-      const hang = legged.below * (legged.scale ?? 1);
-      z.state.y = z.heightAt(z.state.x, z.state.z) - 20;
-      z.step(1 / 60);
-      assert(
-        z.state.y - z.obstacleFloor(z.state.x, z.state.z) >= 8 + hang - 0.000001,
-        'a kind with legs flies its floor higher by what hangs below it',
-      );
-    }
-    const looker = birds.find((b) => b.look?.ahead);
-    if (looker) {
-      z.setBird(looker.id);
-      z.step(1 / 60);
-      const eye = z.camera.position,
-        at = z.objects.bird.position;
-      assert(
-        Math.abs(Math.hypot(eye.x - at.x, eye.z - at.z) - Math.cos(z.cam.pitch) * z.cam.dist) < 0.01,
-        'a kind that looks ahead keeps the camera hung on the bird',
-      );
-    }
-    z.setBird(birds[1].id);
-    z.setPlumage(z.plumages[2]);
+    assert(appearancePanel.inert && !appearancePanel.classList.contains('open'), 'Escape dismisses the appearance modal');
+    appearanceButton.click();
+    const chooseColor = (key, value) => {
+      const input = appearanceInputs.find((field) => field.dataset.paragliderColor === key);
+      input.value = value;
+      input.dispatchEvent(new win.Event('input', { bubbles: true }));
+    };
+    const originalCanopyGeometry = parts.canopySurface.geometry,
+      originalGlowMaterial = parts.glowStick.material,
+      originalGlowBaseStrength = parts.glowBaseStrength;
+    chooseColor('canopyPrimary', '#62d347');
+    chooseColor('canopySecondary', '#d8ebf2');
+    chooseColor('canopyPattern', '#293140');
+    chooseColor('jacket', '#315a7d');
+    chooseColor('pants', '#8b5a32');
+    chooseColor('shoes', '#e7d36f');
+    chooseColor('glowStick', '#ff4bd8');
+    chooseColor('skin', '#f2cf3a');
+    appearancePanel.querySelector('[data-skin-preset="4a91d1"]').click();
+    parts = rig.userData.parts;
+    assert(
+      z.appearance.colors.jacket === 0x315a7d && z.appearance.colors.pants === 0x8b5a32 &&
+        z.appearance.colors.shoes === 0xe7d36f && z.appearance.colors.glowStick === 0xff4bd8 &&
+        z.appearance.colors.skin === 0x4a91d1 &&
+        rig.userData.appearance.colors.pants === 0x8b5a32 && rig.userData.animation === animationState,
+      'appearance controls recolor the visible rig without replacing its pivot or maneuver state',
+    );
+    assert(
+      appearancePanel.querySelector('[data-paraglider-color="glowStick"]').value === '#ff4bd8' &&
+        appearancePanel.querySelector('[data-preview-color="glowStick"]').getAttribute('fill') === '#ff4bd8' &&
+        parts.glowStick.material === originalGlowMaterial && parts.glowStick.material.emissiveNode &&
+        parts.glowBaseStrength === originalGlowBaseStrength,
+      'the accessories control accepts an arbitrary glow-stick RGB color without rebuilding its emissive material',
+    );
+    const glowColors = parts.glowStick.geometry.attributes.color.array;
+    assert(
+      glowColors[0] > 0.99 && glowColors[1] < 0.15 && glowColors[2] > 0.6 &&
+        z.appearance.colors.glowStick === 0xff4bd8 && rig.userData.appearance.colors.glowStick === 0xff4bd8,
+      'runtime modulation leaves the arbitrary selected and stored glow-stick RGB unchanged',
+    );
+    z.dayPhase = 0.5;
+    z.step(0.001);
+    const pinkDayBase = parts.glowBaseStrength.value,
+      pinkDayEmission = parts.glowIntensity.value;
+    z.dayPhase = event('sun', false).phase + 0.12;
+    z.step(0.001);
+    assert(
+      pinkDayEmission === 0 && pinkDayBase <= 0.05 && parts.glowBaseStrength.value > pinkDayBase * 19 &&
+        parts.glowIntensity.value > 4.9 && [parts.glowBaseStrength.value, parts.glowIntensity.value].every(Number.isFinite) &&
+        parts.glowStick.material === originalGlowMaterial && z.appearance.colors.glowStick === 0xff4bd8,
+      'an arbitrary glow color stays muted without emission by day and regains its selected color and luminosity at night without material churn',
+    );
+    z.dayPhase = savedGlowPhase;
+    z.step(0.001);
+    const skinColors = parts.skin.geometry.attributes.color.array,
+      neckColors = parts.neck.geometry.attributes.color.array,
+      skinTriples = new Set();
+    for (let i = 0; i < skinColors.length; i += 3)
+      skinTriples.add(`${skinColors[i].toFixed(6)},${skinColors[i + 1].toFixed(6)},${skinColors[i + 2].toFixed(6)}`);
+    assert(
+      skinTriples.size === 1 &&
+        neckColors.every((value, index) => Math.abs(value - skinColors[index % 3]) < 0.000001) &&
+        [...appearancePanel.querySelectorAll('[data-preview-color="skin"]')].every((part) => part.getAttribute('fill') === '#4a91d1'),
+      'arbitrary body colors apply consistently to the face, neck and live preview',
+    );
+    assert(
+      z.appearance.colors.canopyPrimary === 0x62d347 && z.appearance.colors.canopySecondary === 0xd8ebf2 &&
+        z.appearance.colors.canopyPattern === 0x293140 && parts.canopySurface.geometry !== originalCanopyGeometry &&
+        parts.canopySurface.userData.cellCount === canopySurface.userData.cellCount && parts.cellOpenings.userData.intakeDepth >= 0.1 &&
+        !parts.canopy.getObjectByName('canopy-m-pattern'),
+      'primary, secondary and pattern controls rebuild the same refined cells and transition band without restoring the M graphic',
+    );
+    assert(
+      parts.pants?.children.length === 2 && parts.harness?.getObjectByName('harness-shell') && parts.shoes?.children.length === 2 &&
+        parts.harnessBackpack?.parent === parts.harness && parts.glowStick?.parent === parts.harness &&
+        [parts.pantsSeat, parts.seatedLegs, parts.harnessBackpack, parts.glowStick, ...parts.shoes.children].every((part) =>
+          [...part.geometry.attributes.position.array].every(Number.isFinite)),
+      'appearance rebuilding retains finite pants, backpack, glow stick and modeled shoe geometry',
+    );
+    for (let i = 0; i < 30; i++) z.animateParaglider(0.05, { turnRate: -0.4, time: 24 + i * 0.05 });
+    assert(parts.canopy.rotation.z > 0.04 && lineError() < 0.001, 'maneuver animation and moving lines continue after an appearance change');
+    assert(
+      !('companions' in z.objects) && !('moments' in z) && !doc.getElementById('perch'),
+      'simulation steps and appearance rebuilding do not create or retain companion state',
+    );
+    z.state.y = z.heightAt(z.state.x, z.state.z) - 20;
+    z.step(1 / 60);
+    assert(
+      z.state.y - z.obstacleFloor(z.state.x, z.state.z) >= 8 + rig.userData.appearance.below - 0.000001,
+      'the flight floor accounts for the pilot hanging below the paraglider pivot',
+    );
   }
   const performance = { ...z.renderer.info.render, ...z.perf };
   const left = {
@@ -1350,8 +1571,7 @@ async function flightChecks() {
     t: z.state.t,
     dayPhase: z.dayPhase,
     cam: { yaw: z.cam.yaw, pitch: z.cam.pitch, dist: z.cam.dist },
-    bird: z.bird,
-    plumage: z.plumage,
+    appearance: { ...z.appearance.colors },
   };
   const disposal = z.dispose();
   await disposal;
@@ -1362,6 +1582,14 @@ async function flightChecks() {
 
   // What the page remembers. Reopened without a seed in the address, the remembered
   // world continues at the exact place, course and time of day, with the settings.
+  // Obsolete flock fields from an older build remain harmlessly ignored.
+  const legacySettings = JSON.parse(localStorage.getItem('fly-with-me-settings'));
+  legacySettings.bird = 'owl';
+  legacySettings.plumage = 'raven';
+  localStorage.setItem('fly-with-me-settings', JSON.stringify(legacySettings));
+  const legacyResume = JSON.parse(localStorage.getItem('fly-with-me-resume'));
+  legacyResume.flock = { next: 0, started: 1, until: 99999, on: true };
+  localStorage.setItem('fly-with-me-resume', JSON.stringify(legacyResume));
   const noSeed = new URL(location.href);
   noSeed.searchParams.delete('seed');
   const again = await openWorld(noSeed.href);
@@ -1391,13 +1619,17 @@ async function flightChecks() {
     "the viewer's framing is remembered",
   );
   assert(
-    again.z.bird === left.bird &&
-      left.bird === again.z.library.birds[1].id &&
-      again.z.objects.bird.userData.kindId === left.bird &&
-      again.z.plumage === left.plumage &&
-      again.z.objects.bird.userData.variant.id === left.bird + '-' + left.plumage &&
-      again.doc.getElementById('birdBtn').textContent.includes(again.z.library.birds[1].name),
-    'the bird and its plumage are remembered',
+    again.z.objects.bird === again.z.objects.paraglider && !('companions' in again.z.objects) &&
+      !('moments' in again.z) && !again.doc.getElementById('birdBtn') && !again.doc.getElementById('perch'),
+    'obsolete saved bird, plumage and flock fields do not restore companion runtime or UI',
+  );
+  assert(
+    again.z.appearanceColors.every((key) => again.z.appearance.colors[key] === left.appearance[key]) &&
+      again.doc.querySelector('[data-paraglider-color="jacket"]').value === '#315a7d' &&
+      again.doc.querySelector('[data-paraglider-color="shoes"]').value === '#e7d36f' &&
+      again.doc.querySelector('[data-paraglider-color="glowStick"]').value === '#ff4bd8' &&
+      again.doc.querySelector('[data-paraglider-color="skin"]').value === '#4a91d1',
+    'paraglider appearance and its controls are restored on reload',
   );
   assert(!again.z.running && again.z.audioState === 'not-created', 'a remembered flight still waits for Begin');
   assert(
@@ -1408,7 +1640,7 @@ async function flightChecks() {
   if (again.z.paused) again.doc.getElementById('pauseBtn').click();
   await wait(400);
   assert(again.z.state.t > left.t && again.z.state.t < left.t + 5, 'Begin continues the remembered clock');
-  assert(!again.z.title.started && again.z.title.name === 0, 'a remembered flight never shows the title card');
+  assert(!again.doc.getElementById('title'), 'a remembered flight contains no intro title');
   assert(again.z.masterGain < 0.0001, 'remembered sound off keeps the audio silent');
   await closeWorld(again);
   // An explicit seed in the address always wins; only the settings carry over.
@@ -1423,9 +1655,32 @@ async function flightChecks() {
     new URL(fresh.win.location.href).searchParams.get('seed') === String((left.seed + 1) >>> 0),
     'an explicit seed stays in the address as given',
   );
-  assert(fresh.z.volume === 0.4 && fresh.z.muted && fresh.z.bird === left.bird && fresh.z.plumage === left.plumage, 'settings carry over to another world, the bird and its plumage included');
+  assert(
+    fresh.z.volume === 0.4 && fresh.z.muted &&
+      fresh.z.appearanceColors.every((key) => fresh.z.appearance.colors[key] === left.appearance[key]),
+    'settings carry over to another world, including paraglider appearance',
+  );
   assert(fresh.z.intro.beat === 'side', 'another world opens with the opening again');
   await closeWorld(fresh);
+
+  const damagedSettings = JSON.parse(localStorage.getItem('fly-with-me-settings'));
+  damagedSettings.paraglider.colors.jacket = 'not-a-color';
+  damagedSettings.paraglider.colors.shoes = 0x1000000;
+  damagedSettings.paraglider.colors.skin = -1;
+  damagedSettings.paraglider.colors.glowStick = 'ultraviolet';
+  localStorage.setItem('fly-with-me-settings', JSON.stringify(damagedSettings));
+  const sanitizedUrl = new URL(location.href);
+  sanitizedUrl.searchParams.set('seed', String((left.seed + 2) >>> 0));
+  const sanitized = await openWorld(sanitizedUrl.href);
+  assert(
+    sanitized.z.appearance.colors.jacket === sanitized.z.defaultAppearance.colors.jacket &&
+      sanitized.z.appearance.colors.shoes === sanitized.z.defaultAppearance.colors.shoes &&
+      sanitized.z.appearance.colors.skin === sanitized.z.defaultAppearance.colors.skin &&
+      sanitized.z.appearance.colors.glowStick === sanitized.z.defaultAppearance.colors.glowStick &&
+      sanitized.z.appearance.colors.pants === left.appearance.pants,
+    'invalid stored appearance colors fall back independently without discarding valid choices',
+  );
+  await closeWorld(sanitized);
   localStorage.clear();
 
   // The opening, as a first visitor sees it: nothing remembered, the default
@@ -1453,20 +1708,17 @@ async function flightChecks() {
     f.intro.beat === 'side' && Math.abs(wrapAngle(f.state.heading - startHeading)) < 0.01 && Math.abs(f.dayRate - 1) < 0.001,
     'the bird holds its course for the first five seconds at the day\'s own pace',
   );
-  const FT = f.titleCard,
-    titleName = first.doc.getElementById('titleName'),
-    titlePresents = first.doc.getElementById('titlePresents');
-  assert(!f.title.started && titleName.style.opacity === '' && titlePresents.style.opacity === '', 'no title card while the bird holds its course');
+  assert(!first.doc.getElementById('title'), 'the opening contains no intro title while the bird holds its course');
   let maxTurn = 0;
   stepTo(O.side + 0.5);
   assert(
-    f.intro.beat === 'pivot' && !f.title.started && f.title.presents === 0 && titleName.style.opacity === '',
-    'the title card stays hidden for the first three seconds of the turn toward the sun',
+    f.intro.beat === 'pivot' && !first.doc.getElementById('title'),
+    'the turn toward the sun begins without intro text',
   );
   stepTo(O.side + 3.5);
   assert(
-    f.intro.beat === 'pivot' && f.title.started && f.title.presents > 0 && f.title.name === 0 && Number(titlePresents.style.opacity) > 0 && Number(titleName.style.opacity) === 0,
-    '"Kun Chen Presents" starts to come up three seconds into the turn, ahead of the title',
+    f.intro.beat === 'pivot' && !first.doc.getElementById('title'),
+    'the opening remains free of intro text during the sunrise turn',
   );
   const turnUntil = (t) => {
     while (f.state.t < t) {
@@ -1476,27 +1728,15 @@ async function flightChecks() {
   };
   turnUntil(O.beforeSunrise - 0.3);
   assert(f.intro.beat === 'pivot' && f.sky.sun.y < 0, 'the turn toward the sun begins before it rises');
-  assert(f.title.presents > 0 && f.title.presents < 1 && f.title.name < 0.1, 'Kun Chen Presents is still coming up as the sun reaches the horizon');
   turnUntil(O.beforeSunrise + 0.3);
   assert(f.sky.sun.y > 0, 'the sun crosses the horizon ten seconds in, during the turn');
   turnUntil(O.climbAt + 0.05);
-  assert(f.intro.beat === 'climb' && f.title.name > 0.9 && f.title.name < 1, 'the title is still coming up as the bird, facing the risen sun, begins to climb');
-  stepTo(O.side + 3 + FT.name[1] + 0.05);
-  assert(
-    f.title.name === 1 && f.sky.sun.y > 0 && f.intro.beat === 'climb' && Number(titleName.style.opacity) === 1 && Number(titlePresents.style.opacity) === 1,
-    'the title stands fully up after the sun has crested, as the bird begins its climb',
-  );
+  assert(f.intro.beat === 'climb' && f.sky.sun.y > 0 && !first.doc.getElementById('title'), 'the clear sunrise view continues as the climb begins');
   turnUntil(O.climbAt + 4);
   assert(maxTurn > 0.15 && maxTurn < 0.21, 'the turn is a real bank, capped at the sunrise pull\'s rate', `${maxTurn.toFixed(3)}`);
   assert(f.intro.beat === 'climb' && offSun() < 0.1 && f.state.vy > 5, 'facing the sun, the bird climbs');
   stepTo(O.climbAt + 12);
   assert(Math.abs(f.dayRate - O.stretch) < 0.02, 'the day is stretched while the bird climbs', `${f.dayRate.toFixed(2)}`);
-  stepTo(O.side + 3 + FT.out[1] + 0.05);
-  assert(
-    f.title.done && f.title.name === 0 && f.title.presents === 0 && Number(titleName.style.opacity) === 0 && f.intro.beat === 'climb',
-    'the title card is gone before the climb reaches the clouds',
-    `${f.state.y.toFixed(0)} m`,
-  );
   let climbSteps = 0;
   while (f.intro.beat === 'climb' && climbSteps++ < 1400) f.step(0.05);
   const deck = f.objects.cloudSea.position.y + 55;
